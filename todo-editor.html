@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4">
+<meta name="todo-version" content="1.4.1">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -18,7 +18,9 @@
   /* Vorschau: wird als Ganzes verkleinert, wenn das Fenster zu schmal ist, damit die Maße stimmen */
   #stage{flex:1; min-width:0; position:relative; overflow:hidden; background:#2e3233}
   iframe{position:absolute; left:0; top:0; border:0; transform-origin:0 0; background:#2e3233}
-  #zoominfo{position:absolute; right:10px; bottom:10px; padding:4px 10px; border-radius:8px; background:#17161dcc; font-size:12px; color:#a9a6c0}
+  #viewbar{position:absolute; right:10px; bottom:10px; display:flex; align-items:center; gap:8px; font-size:12px; color:#a9a6c0}
+  #zoominfo, #viewbar label{padding:5px 10px; border-radius:8px; background:#17161de6}
+  #viewbar label{gap:6px; margin:0; font-size:12px; color:#eee; cursor:pointer}
 
   /* Bedienelemente im Stil des Editors */
   :root{color-scheme:dark; --accent:#b4a0fb; --field:#2b2a38; --line:#454163}
@@ -103,7 +105,7 @@
     <div id="scripts"></div>
   </div>
 </aside>
-<div id="stage"><iframe id="preview" src="todo-overlay.html?preview=1"></iframe><div id="zoominfo" hidden></div></div>
+<div id="stage"><iframe id="preview" src="todo-overlay.html?preview=1"></iframe><div id="viewbar"><span id="zoominfo" hidden></span><label><input type="checkbox" id="stacked"> Listen untereinander</label></div></div>
 <script>
 const port = new URLSearchParams(location.search).get('port') || 6968;
 // [Schlüssel, Beschriftung, Art, Standard, min, max]
@@ -112,6 +114,7 @@ const fontList = ['Nunito','Poppins','Quicksand','Fredoka','Comfortaa','Baloo 2'
 const fontOrSame = [['same','Wie allgemein'], ...fontList];
 const padModes = [['all','Alle Seiten gleich'], ['pairs','Paarweise'], ['sides','Jede Seite einzeln']];
 const hints = {
+  iconAt: '„Am Rand der Liste“ löst Punkte oder Bild vom Titel. Bei „Zentriert“ steht der Titel dann genau in der Mitte der Liste.',
   stripe: 'Die Streifen siehst du nur bei der Form „Gestreift“.',
   maxH: ' ',
   iconShadowSize: 'Schatten der Punkte oder des Bildes, 0 % schaltet ihn aus. Die Farbe steht unter „Farben“.',
@@ -134,6 +137,7 @@ const listGroups = chat => ({
   'Titel': [['title','Titel','text', chat ? 'Chat To-Do' : 'My List'], ['titleAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]], ['titleSize','Schriftgröße','range',15,8,80],
     ['titleIcon','Zeichen am Titel','select','dots', [['dots','Drei Punkte'], ['image','Eigenes Bild'], ['none','Nichts']]], ['iconSize','Bildgröße','range',24,10,80],
     ['iconPos','Position','select','left', [['left','Links vom Titel'], ['right','Rechts vom Titel'], ['both','Auf beiden Seiten']]],
+    ['iconAt','Platz','select','title', [['title','Direkt am Titel'], ['edge','Am Rand der Liste']]],
     ['iconShadowA','Schatten','range',35,0,100], ['iconShadowSize','Schattengröße','range',2,1,8]],
   'Ladebalken': [['barPos','Position','select','bottom', [['bottom','Unter der Liste'], ['top','Unter dem Titel']]],
     ['barShape','Form','select','solid', [['solid','Durchgehend'], ['segments','Einzelne Stücke'], ['stripes','Gestreift']]],
@@ -437,8 +441,11 @@ addEventListener('message', e => {
 });
 function fitPreview(c = current()){
   const stage = document.getElementById('stage'), info = document.getElementById('zoominfo');
-  const needed = Math.max(c.s_width + c.c_width + 33, c.tWidth + 16); // 8 px Rand außen, 17 px zwischen den Listen
-  const high = timerHeight + c.c_maxH + 33; // die Chat-Liste ist in der Vorschau immer voll
+  const stacked = document.getElementById('stacked').checked;
+  const needed = Math.max(stacked ? Math.max(c.s_width, c.c_width) + 16 : c.s_width + c.c_width + 33, c.tWidth + 16); // 8 px Rand außen, 17 px zwischen den Listen
+  // Streamer-Liste in der Vorschau: Rand, Titel, drei Aufgaben, Balken mit Texten
+  const small = Math.min(c.s_maxH, c.s_padTop + c.s_padBottom + c.s_titleSize * 2 + 3 * (c.s_font * 1.4 + c.s_rowGap) + 70 + c.s_barH + c.s_footSize * (c.s_showDay ? 3 : 1.5));
+  const high = timerHeight + c.c_maxH + 33 + (stacked ? small + 17 : 0); // die Chat-Liste ist in der Vorschau immer voll
   const scale = Math.min(1, stage.clientWidth / needed, stage.clientHeight / high);
   frame.style.width = stage.clientWidth / scale + 'px';
   frame.style.height = stage.clientHeight / scale + 'px';
@@ -446,6 +453,14 @@ function fitPreview(c = current()){
   info.hidden = scale > .995;
   info.textContent = 'Vorschau auf ' + Math.round(scale * 100) + ' % verkleinert';
 }
+// Listen in der Vorschau nebeneinander oder untereinander, gilt nur hier im Editor
+const stackedBox = document.getElementById('stacked');
+try { stackedBox.checked = localStorage.getItem('todo-editor-untereinander') === '1'; } catch {}
+function sendStacked(){ frame.contentWindow.postMessage({stacked: stackedBox.checked}, '*'); }
+stackedBox.onchange = () => {
+  try { localStorage.setItem('todo-editor-untereinander', stackedBox.checked ? '1' : '0'); } catch {}
+  sendStacked(); fitPreview();
+};
 new ResizeObserver(() => fitPreview()).observe(document.getElementById('stage'));
 function update(){
   linkPadding('s_pad');
@@ -462,7 +477,7 @@ function update(){
   for (const p of Object.keys(lists)){
     inputs[p + 'dayLeft'].disabled = inputs[p + 'dayRight'].disabled = !inputs[p + 'showDay'].checked;
     const icon = inputs[p + 'titleIcon'].value;
-    for (const key of ['iconPos','iconShadowA','iconShadowSize']) row(p + key, icon !== 'none');
+    for (const key of ['iconPos','iconAt','iconShadowA','iconShadowSize']) row(p + key, icon !== 'none');
     row(p + 'iconSize', icon === 'image');
     row(p + 'scrollPause', inputs[p + 'scrollMode'].value === 'pause');
     row(p + 'barAlign', Number(inputs[p + 'barW'].value) < 100); // bei voller Länge gibt es nichts auszurichten
@@ -512,7 +527,7 @@ function fill(s){
   }
   update();
 }
-frame.onload = () => { update(); if (timerState) frame.contentWindow.postMessage({realTimer: timerState}, '*'); };
+frame.onload = () => { sendStacked(); update(); if (timerState) frame.contentWindow.postMessage({realTimer: timerState}, '*'); };
 
 // Signalton: eigene Datei oder drei kurze Glockentöne (dieselben Funktionen stehen im Overlay)
 let player = null;

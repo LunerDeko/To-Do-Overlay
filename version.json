@@ -1,6 +1,14 @@
 {
-  "version": "1.4",
+  "version": "1.4.1",
   "verlauf": [
+    {
+      "version": "1.4.1",
+      "neu": [
+        "Punkte oder Bild direkt am Titel oder am Rand der Liste, der zentrierte Titel sitzt dann genau in der Mitte",
+        "Vorschau: Listen lassen sich untereinander anzeigen, um die Breiten abzugleichen"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.4",
       "neu": [

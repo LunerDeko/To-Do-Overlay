@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4">
+<meta name="todo-version" content="1.4.1">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -26,6 +26,12 @@
   h1.right{text-align:right}
   h1 img{height:var(--iconSize,24px);max-width:60%;object-fit:contain;vertical-align:middle;margin:-4px 0;filter:drop-shadow(0 var(--drop) var(--drop) var(--glow))}
   h1 img:first-child{margin-right:12px} h1 img:last-child{margin-left:12px}
+  /* Zeichen am Rand der Liste statt direkt am Titel: Bei "zentriert" sitzt der Titel genau in der Mitte */
+  h1.edge{display:grid;grid-template-columns:auto 1fr auto;align-items:center}
+  h1.edge.center{grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr)}
+  h1.edge>span{grid-column:2} h1.edge::before,h1.edge .iconleft{grid-column:1;grid-row:1;justify-self:start}
+  h1.edge::after,h1.edge .iconright{grid-column:3;grid-row:1;justify-self:end}
+  h1.edge img{max-width:none}
   .view{position:relative;overflow:hidden;min-height:0;flex:0 1 auto;margin:22px 0}
   /* Scrollbalken, nur bei "Am Ende pausieren" und zu langer Liste */
   .scrollbar{display:none;position:absolute;right:0;top:0;bottom:0;width:6px;border-radius:3px;background:var(--scrollTrack,color-mix(in srgb,var(--track) 25%,transparent))}
@@ -209,23 +215,25 @@ function drawTitle(b, title){
   if (icon === 'image' && !titleImage) icon = 'dots'; // noch kein Bild hochgeladen
   const side = own(b, 'iconPos') || {center:'both', right:'right'}[align] || 'left';
   const left = side !== 'right', right = side !== 'left';
-  const key = JSON.stringify([title, align, side, icon, icon === 'image' && titleImage]);
+  const edge = own(b, 'iconAt') === 'edge';
+  const key = JSON.stringify([title, align, side, edge, icon, icon === 'image' && titleImage]);
   if (b.titleKey === key) return;
   b.titleKey = key;
   const h1 = b.el.querySelector('h1');
   h1.className = align;
+  h1.classList.toggle('edge', edge && icon !== 'none');
   h1.classList.toggle('dotsleft', icon === 'dots' && left);
   h1.classList.toggle('dotsright', icon === 'dots' && right);
   const parts = [title];
   if (icon === 'image'){
-    const picture = () => {
+    const picture = place => {
       const img = document.createElement('img');
-      img.src = fileUrl(titleImage); img.alt = '';
+      img.className = place; img.src = fileUrl(titleImage); img.alt = '';
       img.onerror = () => img.remove();
       return img;
     };
-    if (left) parts.unshift(picture());
-    if (right) parts.push(picture());
+    if (left) parts.unshift(picture('iconleft'));
+    if (right) parts.push(picture('iconright'));
   }
   // Text in ein span, damit :first-child und :last-child nur die Bilder treffen
   h1.replaceChildren(...parts.map(p => typeof p === 'string' ? span('', p) : p));
@@ -237,8 +245,14 @@ function centerImages(b){
   if (!images.length) return;
   const css = getComputedStyle(h1), pen = document.createElement('canvas').getContext('2d');
   pen.font = css.fontWeight + ' ' + css.fontSize + ' ' + css.fontFamily;
-  const letters = pen.measureText('H').actualBoundingBoxAscent, size = Number(own(b, 'iconSize') ?? 24);
-  for (const img of images) img.style.verticalAlign = (letters - size) / 2 + 4 + 'px'; // 4 px gleichen den Außenabstand aus
+  const m = pen.measureText('H'), letters = m.actualBoundingBoxAscent, size = Number(own(b, 'iconSize') ?? 24);
+  const edge = h1.classList.contains('edge');
+  for (const img of images){
+    img.style.verticalAlign = (letters - size) / 2 + 4 + 'px'; // 4 px gleichen den Außenabstand aus
+    // Am Rand richtet sich das Bild nach der Zeilenmitte, die Großbuchstaben liegen etwas daneben
+    img.style.position = 'relative';
+    img.style.top = edge ? (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent - letters) / 2 + 'px' : '';
+  }
 }
 
 // Balken und Texte: über oder unter der Liste, Texte über oder unter dem Balken
@@ -633,10 +647,10 @@ if (preview){
   };
   // Vorführung: die Streamer-Liste wächst und schrumpft, damit man die Wachstumsdauer sieht
   const base = data.streamer;
-  let big = false;
+  let big = false, stacked = false;
   (function demo(){
     setTimeout(() => {
-      big = !big;
+      big = !big && !stacked; // untereinander würde sonst die Chat-Liste hüpfen
       data.streamer = big ? [...base, t('Neue Aufgabe'), t('Noch eine Aufgabe'), t('Und eine dritte')] : base;
       render(); demo();
     }, Number(own(boxes[0], 'grow')) + 1800);
@@ -654,6 +668,10 @@ if (preview){
   addEventListener('message', e => {
     if (e.source !== parent) return;
     if (e.data?.style) applyStyle(e.data.style);
+    if (e.data?.stacked !== undefined){
+      stacked = e.data.stacked;
+      document.getElementById('wrap').style.flexDirection = stacked ? 'column' : '';
+    }
     if (e.data?.demoTimer){ demoTimer = {...demoTimer, ...e.data.demoTimer}; if (!real) demoStep(); }
     if (e.data?.realTimer){
       setTitleImages(e.data.realTimer);
