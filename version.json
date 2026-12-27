@@ -1,6 +1,16 @@
 {
-  "version": "1.1.1",
+  "version": "1.2",
   "verlauf": [
+    {
+      "version": "1.2",
+      "neu": [
+        "Ladebalken: Form, Dicke, Länge, Ausrichtung und Eckenrundung einstellbar",
+        "Texte wahlweise über oder unter dem Ladebalken",
+        "Bilder am Titel sitzen genau auf der Mitte der Schrift",
+        "Alle Kategorien im Editor sehen einheitlich aus"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.1.1",
       "neu": [

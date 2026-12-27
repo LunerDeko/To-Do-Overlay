@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.1.1">
+<meta name="todo-version" content="1.2">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -22,7 +22,7 @@
 
   /* Bedienelemente im Stil des Editors */
   :root{color-scheme:dark; --accent:#b4a0fb; --field:#2b2a38; --line:#454163}
-  aside{width:340px; scrollbar-color:var(--line) transparent}
+  aside{width:360px; padding:16px; scrollbar-color:var(--line) transparent}
   input:not([type=range]):not([type=color]), select{
     background:var(--field); color:#eee; border:1px solid var(--line); border-radius:8px; padding:5px 8px; font:inherit; font-size:13px}
   input.hex{font-family:monospace}
@@ -49,28 +49,30 @@
   #save{color:#17161d}
   button.second{border:1px solid var(--line); background:var(--field)}
   iframe{color-scheme:normal} /* sonst bekommt die Vorschau einen weißen Grund */
-  details{border-bottom:1px solid var(--line)}
-  summary{display:flex; justify-content:space-between; padding:12px 0; cursor:pointer; list-style:none; font-size:14px; font-weight:600; color:var(--accent)}
+  /* Alle Kategorien sind gleiche Karten, Unterkategorien darin durch Linien getrennt. So sind alle Felder gleich breit */
+  #fields > details, #scripts details{border:1px solid var(--line); border-radius:10px; background:#262533; padding:0 13px; margin-bottom:8px}
+  #fields details details{border-top:1px solid var(--line)}
+  summary{display:flex; justify-content:space-between; padding:11px 0; cursor:pointer; list-style:none; font-size:14px; font-weight:600; color:var(--accent)}
   summary::-webkit-details-marker{display:none}
   summary::after{content:"▸"} details[open] > summary::after{content:"▾"}
   summary:hover{filter:brightness(1.15)}
   summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
-  details[open]{padding-bottom:8px}
+  #fields > details[open], #scripts details[open]{padding-bottom:10px}
+  #fields details details[open]{padding-bottom:6px}
   #fields{margin-bottom:12px}
-  /* Unterkategorien in den beiden Listen */
-  #fields details details{border:1px solid var(--line); border-radius:8px; margin-bottom:8px; padding:0 10px; margin-inline:-10px}
-  #fields details details summary{padding:9px 0; font-size:13px; color:#eee}
+  #fields details details > summary{padding:10px 0; font-size:13px; color:#eee}
+  #fields > details > .small{margin-top:4px}
   #update{margin-top:14px; padding-top:12px; border-top:1px solid var(--line); font-size:12px; color:#a9a6c0}
   #update ul{margin:6px 0; padding-left:18px} #update .new{color:var(--accent); font-size:14px; font-weight:600}
   #update .warn{color:#ffcf7a}
   button:disabled{opacity:.5}
-  #scripts{margin-top:10px} #scripts details{border:0}
+  #scripts{margin-top:10px}
   .script{display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--line)}
   .script b{display:block; color:#eee; font-size:13px} .script > div:first-child{min-width:0}
   .script .acts{display:flex; gap:6px; flex:none}
   .script button{width:auto; margin:0; padding:5px 8px; font-size:12px}
-  fieldset{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; padding:8px 10px 10px; border:1px solid var(--line); border-radius:8px}
-  legend{padding:0 5px; font-size:13px; font-weight:600}
+  fieldset{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; padding:0; border:0}
+  legend{padding:0 0 6px; font-size:13px; color:var(--accent)}
   label.chip, label.reply{justify-content:flex-start; gap:5px; margin:0; font-size:12px; cursor:pointer}
   label.chip{padding:4px 9px 4px 6px; border:1px solid var(--line); border-radius:14px; background:var(--field)}
   label.chip:has(:checked){border-color:var(--accent)}
@@ -130,7 +132,11 @@ const listGroups = chat => ({
     ['titleIcon','Zeichen am Titel','select','dots', [['dots','Drei Punkte'], ['image','Eigenes Bild'], ['none','Nichts']]], ['iconSize','Bildgröße','range',24,10,80],
     ['iconPos','Position','select','left', [['left','Links vom Titel'], ['right','Rechts vom Titel'], ['both','Auf beiden Seiten']]],
     ['iconShadowA','Schatten','range',35,0,100], ['iconShadowSize','Schattengröße','range',2,1,8]],
-  'Ladebalken': [['barPos','Position','select','bottom', [['bottom','Unter der Liste'], ['top','Unter dem Titel']]], ['footLeft','Links','text','{erledigt} of {gesamt}'], ['footRight','Rechts','text','{prozent}%'],
+  'Ladebalken': [['barPos','Position','select','bottom', [['bottom','Unter der Liste'], ['top','Unter dem Titel']]],
+    ['barShape','Form','select','solid', [['solid','Durchgehend'], ['segments','Einzelne Stücke'], ['stripes','Gestreift']]],
+    ['barH','Dicke','range',6,2,40], ['barW','Länge','range',100,20,100], ['barAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
+    ['barRadius','Eckenrundung','range',3,0,20], ['barText','Texte','select','below', [['below','Unter dem Balken'], ['above','Über dem Balken']]],
+    ['footLeft','Links','text','{erledigt} of {gesamt}'], ['footRight','Rechts','text','{prozent}%'],
     ['showDay','Tageszeile anzeigen','checkbox',false], ['dayLeft','Heute links','text','Today: {tagErledigt} of {tagGesamt}'], ['dayRight','Heute rechts','text','{tagProzent}%'], ['footSize','Schriftgröße','range',12,8,30]],
   'Größe': [['width','Breite','range',362,250,900], ['maxH','Max. Höhe','range',600,250,1500],
     ['radius','Eckenrundung','range',24,0,50], ['font','Schriftgröße','range',15,10,40],
@@ -151,15 +157,18 @@ const groups = {
     ['shadow','Schatten der Schrift','color','#000000'], ['iconShadow','Schatten am Titel','color','#000000'], ['bgA','Deckkraft','range',100,0,100]],
   'Schrift': [['fontFamily','Allgemein','select','Nunito',fontList], ['fontCustom','Name der Schrift','text',''],
     ['shadowA','Schatten','range',35,0,100], ['shadowSize','Schattengröße','range',2,1,8]],
-  'Timer': [['work','Arbeitsphase','time',1800], ['short','Pause','time',300],
-    ['longOn','Lange Pausen','checkbox',false], ['long','Lange Pause','time',900], ['longAfter','Arbeitsphasen bis zur langen Pause','range',5,1,10],
-    ['timerVol','Lautstärke Signalton','range',50,0,100], ['twoSounds','Zwei Signaltöne','checkbox',false], ['timerFont','Schriftgröße Zeit','range',44,20,60],
-    ['btnMode','Symbole','select','default', [['default','Standard'], ['image','Eigene Bilder']]], ['btnSize','Bildgröße','range',38,16,100],
-    ['tWidth','Breite','range',362,250,1200], ['tRadius','Eckenrundung','range',24,0,50],
-    ['tPadMode','Abstand zum Rand','select','sides',padModes],
-    ['tPadTop','Oben','range',34,0,100], ['tPadBottom','Unten','range',32,0,100], ['tPadLeft','Links','range',42,0,100], ['tPadRight','Rechts','range',42,0,100]]
+  'Timer': {
+    'Phasen': [['work','Arbeitsphase','time',1800], ['short','Pause','time',300],
+      ['longOn','Lange Pausen','checkbox',false], ['long','Lange Pause','time',900], ['longAfter','Arbeitsphasen bis zur langen Pause','range',5,1,10]],
+    'Signalton': [['timerVol','Lautstärke','range',50,0,100], ['twoSounds','Zwei Signaltöne','checkbox',false]],
+    'Zeit und Symbole': [['timerFont','Schriftgröße','range',44,20,60],
+      ['btnMode','Symbole','select','default', [['default','Standard'], ['image','Eigene Bilder']]], ['btnSize','Bildgröße','range',38,16,100]],
+    'Größe': [['tWidth','Breite','range',362,250,1200], ['tRadius','Eckenrundung','range',24,0,50],
+      ['tPadMode','Abstand zum Rand','select','sides',padModes],
+      ['tPadTop','Oben','range',34,0,100], ['tPadBottom','Unten','range',32,0,100], ['tPadLeft','Links','range',42,0,100], ['tPadRight','Rechts','range',42,0,100]]
+  }
 };
-const units = {width:'px', maxH:'px', font:'px', tWidth:'px', tRadius:'px', bgA:'%', radius:'px', speed:'px/s', grow:'ms', timerVol:'%', timerFont:'px', shadowA:'%', shadowSize:'px', titleSize:'px', iconSize:'px', iconShadowA:'%', iconShadowSize:'px', padTop:'px', padBottom:'px', padLeft:'px', padRight:'px', btnSize:'px', tPadTop:'px', tPadBottom:'px', tPadLeft:'px', tPadRight:'px', footSize:'px'};
+const units = {barH:'px', barW:'%', barRadius:'px', width:'px', maxH:'px', font:'px', tWidth:'px', tRadius:'px', bgA:'%', radius:'px', speed:'px/s', grow:'ms', timerVol:'%', timerFont:'px', shadowA:'%', shadowSize:'px', titleSize:'px', iconSize:'px', iconShadowA:'%', iconShadowSize:'px', padTop:'px', padBottom:'px', padLeft:'px', padRight:'px', btnSize:'px', tPadTop:'px', tPadBottom:'px', tPadLeft:'px', tPadRight:'px', footSize:'px'};
 const base = key => key.replace(/^[sc]_/, ''); // Schlüssel ohne die Liste davor
 const timerKeys = ['work','short','long','longOn','longAfter']; // verwaltet die Action „Todo Timer“, nicht der Stil
 
@@ -325,7 +334,11 @@ for (const [prefix, name] of Object.entries(lists)){
   };
   section.append(copy);
 }
-for (const [title, list] of Object.entries(groups)) addFields(makeSection(title), list);
+for (const [title, content] of Object.entries(groups)){
+  const section = makeSection(title);
+  if (Array.isArray(content)) addFields(section, content);
+  else for (const [name, list] of Object.entries(content)) addFields(makeSection(name, section, title + '/' + name), list);
+}
 
 // Kategorie „Befehle“: [Schlüssel, Beschriftung, wer darf ohne Einstellung] - gespeichert in data\befehle.ini
 const commands = [['task','!task','alle'], ['done','!done','alle'], ['del','!del','alle'], ['hide','!hide','alle'], ['reset','!clear','mod'],
@@ -343,9 +356,10 @@ const commandInputs = {};
     l.append(box, text); parent.append(l);
     return box;
   };
+  const parts = {tasks: makeSection('Aufgaben', section, 'Befehle/Aufgaben'), timer: makeSection('Timer', section, 'Befehle/Timer')};
   for (const [key, label, def] of commands){
     const set = document.createElement('fieldset'), legend = document.createElement('legend');
-    legend.textContent = label; set.append(legend); section.append(set);
+    legend.textContent = label; set.append(legend); parts[key.startsWith('timer') ? 'timer' : 'tasks'].append(set);
     const c = commandInputs[key] = {roles:{}};
     for (const [role, text] of roles) c.roles[role] = check(set, text, 'chip');
     c.reply = check(set, 'Bot bestätigt im Chat', 'reply');
@@ -382,7 +396,7 @@ for (const [text, command] of [['Start','start'], ['Anhalten','stop'], ['Phase �
 }
 const waitHint = document.createElement('p'); waitHint.className = 'hint';
 waitHint.textContent = 'Am Ende einer Phase kommt der Signalton. Die nächste startet erst mit „Start“ oder !timerplay.';
-inputs.work.closest('label').before(controls, waitHint);
+[...fields.children].find(s => s.firstChild.textContent === 'Timer').firstChild.after(controls, waitHint);
 
 const current = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) =>
   [k, i.seconds ? i.seconds : i.type === 'checkbox' ? i.checked : i.type === 'range' ? Math.min(Number(i.max), Math.max(Number(i.min), Number(i.value))) : i.value]));
@@ -438,6 +452,7 @@ function update(){
     const icon = inputs[p + 'titleIcon'].value;
     for (const key of ['iconPos','iconShadowA','iconShadowSize']) row(p + key, icon !== 'none');
     row(p + 'iconSize', icon === 'image');
+    row(p + 'barAlign', Number(inputs[p + 'barW'].value) < 100); // bei voller Länge gibt es nichts auszurichten
     titleImages[p].box.hidden = icon !== 'image';
     fontName(p + 'listFont', p + 'listFontCustom');
     fontName(p + 'titleFont', p + 'titleFontCustom');

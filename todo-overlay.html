@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.1.1">
+<meta name="todo-version" content="1.2">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -36,13 +36,13 @@
   .gap{height:18px}
   .emote{height:1.4em;vertical-align:middle;margin:-.25em 0}
   .done .emote{opacity:.5}
-  .track{height:6px;border-radius:3px;background:var(--track);overflow:hidden;flex:none;margin-top:auto} /* Balken bleibt am unteren Rand */
+  /* Ladebalken aus einem oder mehreren Stücken. Reihenfolge und Abstände setzt placeBar */
+  .track{display:flex;gap:3px;height:var(--barH,6px);width:var(--barW,100%);flex:none}
+  .seg{flex:1;border-radius:var(--barRadius,3px);background:var(--track);overflow:hidden}
   .fill{height:100%;width:0;background:var(--bar);transition:width .4s}
-  .foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:var(--footSize,12px);font-weight:900;flex:none}
-  .foot.day{margin-top:4px}
-  /* Ladebalken samt Text unter dem Titel statt unter der Liste */
-  .bartop .track{margin-top:16px}
-  .bartop .view{order:1;margin:16px 0 0}
+  .stripes .fill{background-image:repeating-linear-gradient(45deg,#fff4 0 6px,transparent 6px 12px)}
+  .foot{display:flex;justify-content:space-between;gap:12px;font-size:var(--footSize,12px);font-weight:900;flex:none}
+  .bartop .view{margin:16px 0 0}
   .count{color:var(--count)} .percent{color:var(--percent)}
 
   /* Timer: nimmt die Farben der Liste (Nummern und Titel) */
@@ -86,7 +86,7 @@ const boxes = ['streamer','chat'].filter(k => which === 'both' || which === k).m
   const el = document.createElement('div');
   el.className = 'box';
   el.innerHTML = '<h1></h1><div class="view"><div class="inner"></div></div>' +
-    '<div class="track"><div class="fill"></div></div><div class="foot"><span class="count"></span><span class="percent"></span></div>' +
+    '<div class="track"></div><div class="foot"><span class="count"></span><span class="percent"></span></div>' +
     '<div class="foot day"><span class="count"></span><span class="percent"></span></div>';
   document.getElementById('wrap').appendChild(el);
   return {key, p: key === 'streamer' ? 's_' : 'c_', el, view:el.querySelector('.view'), inner:el.querySelector('.inner'), offset:0, loop:0};
@@ -226,6 +226,40 @@ function drawTitle(b, title){
   h1.replaceChildren(...parts.map(p => typeof p === 'string' ? span('', p) : p));
 }
 
+// Bild genau auf die Mitte der Großbuchstaben setzen, egal welche Schrift
+function centerImages(b){
+  const h1 = b.el.querySelector('h1'), images = h1.querySelectorAll('img');
+  if (!images.length) return;
+  const css = getComputedStyle(h1), pen = document.createElement('canvas').getContext('2d');
+  pen.font = css.fontWeight + ' ' + css.fontSize + ' ' + css.fontFamily;
+  const letters = pen.measureText('H').actualBoundingBoxAscent, size = Number(own(b, 'iconSize') ?? 24);
+  for (const img of images) img.style.verticalAlign = (letters - size) / 2 + 4 + 'px'; // 4 px gleichen den Außenabstand aus
+}
+
+// Balken und Texte: über oder unter der Liste, Texte über oder unter dem Balken
+function placeBar(b, top, hasTitle){
+  const track = b.el.querySelector('.track');
+  const texts = [...b.el.querySelectorAll('.foot')].filter(f => f.style.display !== 'none');
+  const parts = own(b, 'barText') === 'above' ? [...texts, track] : [track, ...texts];
+  b.view.style.order = 5;
+  parts.forEach((el, i) => {
+    el.style.order = (top ? 1 : 10) + i;
+    // Der erste Teil hält Abstand zum Titel oder klebt am unteren Rand der Liste
+    el.style.marginTop = i === 0 ? (!top ? 'auto' : hasTitle ? '16px' : '0') : el === track ? '8px' : parts[i - 1] === track ? '10px' : '4px';
+  });
+  track.style.alignSelf = {center:'center', right:'flex-end'}[own(b, 'barAlign')] || 'flex-start';
+}
+function fillBar(b, part){
+  const track = b.el.querySelector('.track'), shape = own(b, 'barShape'), count = shape === 'segments' ? 10 : 1;
+  track.classList.toggle('stripes', shape === 'stripes');
+  if (track.childElementCount !== count) track.replaceChildren(...Array.from({length:count}, () => {
+    const seg = document.createElement('div'), fill = document.createElement('div');
+    seg.className = 'seg'; fill.className = 'fill'; seg.append(fill);
+    return seg;
+  }));
+  [...track.children].forEach((seg, i) => seg.firstChild.style.width = Math.round(Math.min(1, Math.max(0, part * count - i)) * 100) + '%');
+}
+
 function render(){
   for (const b of boxes){
     const before = b.el.getBoundingClientRect().height; // auch mitten in einer laufenden Animation
@@ -233,10 +267,10 @@ function render(){
     const title = String(own(b, 'title') ?? '').trim();
     b.el.querySelector('h1').style.display = title ? '' : 'none'; // ohne Titel auch keine drei Punkte
     drawTitle(b, title);
+    centerImages(b);
     const barTop = own(b, 'barPos') === 'top';
     b.el.classList.toggle('bartop', barTop);
     b.view.style.marginTop = title || barTop ? '' : '0';
-    b.el.querySelector('.track').style.marginTop = barTop && !title ? '0' : '';
     const list = document.createElement('div');
     let all = [];
     if (b.key === 'streamer'){ all = data.streamer || []; list.append(...rows(b, all, null)); }
@@ -283,7 +317,8 @@ function render(){
     line('.foot:not(.day)', fillIn(own(b, 'footLeft')), fillIn(own(b, 'footRight')));
     const showDay = own(b, 'showDay') && data.tag;
     line('.day', showDay ? fillIn(own(b, 'dayLeft')) : '', showDay ? fillIn(own(b, 'dayRight')) : '');
-    b.el.querySelector('.fill').style.width = pct + '%';
+    placeBar(b, barTop, !!title);
+    fillBar(b, all.length ? done / all.length : 0);
     // Höhe gleitend ändern statt zu springen
     const after = b.el.getBoundingClientRect().height;
     const grow = Number(own(b, 'grow'));
@@ -482,8 +517,9 @@ function applyStyle(s){
   for (const k of ['tPadTop','tPadRight','tPadBottom','tPadLeft','tWidth','tRadius','btnSize','shadowSize','width','radius'])
     if (style[k] !== undefined) root.setProperty('--' + k, style[k] + 'px');
   for (const b of boxes){
-    for (const k of ['padTop','padRight','padBottom','padLeft','titleSize','iconSize','iconShadowSize','footSize','width','maxH','radius','font'])
+    for (const k of ['barH','barRadius','padTop','padRight','padBottom','padLeft','titleSize','iconSize','iconShadowSize','footSize','width','maxH','radius','font'])
       if (own(b, k) !== undefined) b.el.style.setProperty('--' + k, own(b, k) + 'px');
+    if (own(b, 'barW') !== undefined) b.el.style.setProperty('--barW', own(b, 'barW') + '%');
     if (own(b, 'iconShadowA') !== undefined) b.el.style.setProperty('--iconShadowA', own(b, 'iconShadowA') + '%');
   }
   applyFonts();
