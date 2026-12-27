@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.3">
+<meta name="todo-version" content="1.4.4">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -64,7 +64,7 @@
   .time{color:var(--number);font-weight:700;line-height:1;white-space:nowrap}
   .time span{display:inline-block;width:var(--digit,.6em);text-align:center} /* feste Breite, damit nichts wackelt */
   .time .sep{width:var(--sep,.28em)}
-  .dots{display:flex;justify-content:space-between;margin-top:12px;padding:0 2px}
+  .dots{display:flex;justify-content:space-between;margin-top:12px;padding:0 2px;width:0;min-width:100%} /* so breit wie die Zeit, ohne sie breiter zu machen */
   .dots i{width:var(--dot,7px);height:var(--dot,7px);border-radius:50%;background:var(--number);transition:background .6s}
   .dots i.on{background:var(--title)}
   .dots.square i{border-radius:0}

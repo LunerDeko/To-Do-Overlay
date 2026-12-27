@@ -1,6 +1,13 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "verlauf": [
+    {
+      "version": "1.4.4",
+      "neu": [
+        "Fehler behoben: Große Punkte im Timer verschieben die Knöpfe nicht mehr"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.4.3",
       "neu": [
