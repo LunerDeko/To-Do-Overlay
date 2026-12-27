@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.2">
+<meta name="todo-version" content="1.4.3">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -116,7 +116,6 @@ const padModes = [['all','Alle Seiten gleich'], ['pairs','Paarweise'], ['sides',
 const hints = {
   dotSize: 'Ein Punkt je Phase. Zusammen werden sie nie breiter als die Zeit, viele große Punkte werden also kleiner. Bei Strichen ist es die Dicke.',
   iconAt: '„Am Rand der Liste“ löst Punkte oder Bild vom Titel. Bei „Zentriert“ steht der Titel dann genau in der Mitte der Liste.',
-  stripe: 'Die Streifen siehst du nur bei der Form „Gestreift“.',
   maxH: ' ',
   iconShadowSize: 'Schatten der Punkte oder des Bildes, 0 % schaltet ihn aus. Die Farbe steht unter „Farben“.',
   tGap: 'Die Knöpfe richten sich nach der Zeit. „Am anderen Rand“ gilt für Links und Rechts, bei Zentriert stehen sie dann rechts neben der Zeit.',
@@ -129,7 +128,7 @@ const hints = {
   titleFontCustom: '„Wie allgemein“ nimmt die Schriftart aus der Kategorie „Schrift“.',
   fontCustom: 'Gilt für den Timer und für Listen ohne eigene Schriftart. Unter „Eigene …“ geht der Name einer Schrift aus Google Fonts oder einer, die auf deinem PC installiert ist.',
   shadowSize: 'Schatten der Schrift in beiden Listen und im Timer. 0 % schaltet ihn aus.',
-  iconShadow: 'Die Farben gelten für beide Listen und den Timer.',
+  iconShadow: 'Die Farben gelten für beide Listen und den Timer. Farben für Schatten, Scrollbalken und Streifen erscheinen, sobald sie eingeschaltet sind.',
   grow: 'So lange braucht der Kasten, um größer oder kleiner zu werden. In der Vorschau siehst du es an der Streamer-Liste.',
   scrollPause: 'Die Liste wartet oben und am Ende so lange. Danach beginnt sie wieder von vorne. Der Scrollbalken erscheint nur, wenn die Liste zu lang ist.'
 };
@@ -468,26 +467,46 @@ function update(){
   linkPadding('s_pad');
   linkPadding('c_pad');
   linkPadding('tPad');
-  inputs.longAfter.disabled = !inputs.longOn.checked; // die Dauer gilt auch für die von Hand gewählte lange Pause
   showValues();
   const pictures = inputs.btnMode.value === 'image';
   for (const i of phaseImages) i.box.hidden = !pictures;
   inputs.btnSize.hint.hidden = !pictures;
   const row = (key, visible) => { inputs[key].closest('label').hidden = !visible; if (inputs[key].hint) inputs[key].hint.hidden = !visible; };
+  // Grundregel: Was ausgeschaltet ist, zeigt keine weiteren Optionen. only blendet das Feld aus, der Hinweis bleibt
+  const only = (key, visible) => inputs[key].closest('label').hidden = !visible;
   const fontName = (key, custom) => inputs[custom].closest('label').hidden = inputs[key].value !== 'custom';
   fontName('fontFamily', 'fontCustom');
   for (const key of ['dotShape','dotSize']) row(key, inputs.showDots.checked);
+  row('longAfter', inputs.longOn.checked); // die Dauer bleibt, sie gilt auch für die von Hand gewählte lange Pause
+  only('shadowSize', Number(inputs.shadowA.value) > 0);
+  const used = {stripes:false, scrollbar:false, iconShadow:false}; // von mindestens einer Liste benutzt
   for (const p of Object.keys(lists)){
-    inputs[p + 'dayLeft'].disabled = inputs[p + 'dayRight'].disabled = !inputs[p + 'showDay'].checked;
-    const icon = inputs[p + 'titleIcon'].value;
-    for (const key of ['iconPos','iconAt','iconShadowA','iconShadowSize']) row(p + key, icon !== 'none');
+    const value = key => inputs[p + key].value, on = key => inputs[p + key].checked;
+    // Titel: ohne Text gibt es ihn nicht
+    const title = value('title').trim() !== '', icon = title ? value('titleIcon') : 'none', shadow = icon !== 'none' && Number(value('iconShadowA')) > 0;
+    row(p + 'titleAlign', title); only(p + 'titleSize', title); row(p + 'titleIcon', title); only(p + 'titleFont', title);
+    for (const key of ['iconPos','iconAt','iconShadowA']) row(p + key, icon !== 'none');
+    row(p + 'iconShadowSize', icon !== 'none'); only(p + 'iconShadowSize', shadow);
     row(p + 'iconSize', icon === 'image');
-    row(p + 'scrollPause', inputs[p + 'scrollMode'].value === 'pause');
-    row(p + 'barAlign', Number(inputs[p + 'barW'].value) < 100); // bei voller Länge gibt es nichts auszurichten
     titleImages[p].box.hidden = icon !== 'image';
+    // Ladebalken
+    const day = on('showDay'), texts = [value('footLeft'), value('footRight'), ...(day ? [value('dayLeft'), value('dayRight')] : [])].some(s => s.trim());
+    row(p + 'dayLeft', day); row(p + 'dayRight', day);
+    only(p + 'footSize', texts); row(p + 'barText', texts);
+    row(p + 'barAlign', Number(value('barW')) < 100); // bei voller Länge gibt es nichts auszurichten
+    row(p + 'scrollPause', value('scrollMode') === 'pause');
     fontName(p + 'listFont', p + 'listFontCustom');
     fontName(p + 'titleFont', p + 'titleFontCustom');
+    if (!title) only(p + 'titleFontCustom', false);
+    used.stripes ||= value('barShape') === 'stripes';
+    used.scrollbar ||= value('scrollMode') === 'pause';
+    used.iconShadow ||= shadow;
   }
+  // Farben nur für das, was auch zu sehen ist
+  row('stripe', used.stripes);
+  row('scrollBar', used.scrollbar); row('scrollTrack', used.scrollbar);
+  only('shadow', Number(inputs.shadowA.value) > 0);
+  only('iconShadow', used.iconShadow);
   const two = inputs.twoSounds.checked;
   sounds[0].title.textContent = two ? 'Ende der Arbeitsphase' : 'Ende jeder Phase';
   sounds[1].title.textContent = 'Ende der Pause';

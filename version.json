@@ -1,6 +1,13 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "verlauf": [
+    {
+      "version": "1.4.3",
+      "neu": [
+        "Editor: Ist etwas ausgeschaltet, werden alle Optionen dazu ausgeblendet"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.4.2",
       "neu": [
