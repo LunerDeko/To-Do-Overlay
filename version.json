@@ -1,6 +1,13 @@
 {
-  "version": "1.0.1",
+  "version": "1.1",
   "verlauf": [
+    {
+      "version": "1.1",
+      "neu": [
+        "Noch eine Testversion für den Update-Knopf. Am Aussehen ändert sich nichts."
+      ],
+      "scripts": []
+    },
     {
       "version": "1.0.1",
       "neu": [
