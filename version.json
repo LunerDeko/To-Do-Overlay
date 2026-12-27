@@ -1,6 +1,15 @@
 {
-  "version": "1.2",
+  "version": "1.2.1",
   "verlauf": [
+    {
+      "version": "1.2.1",
+      "neu": [
+        "Der Editor sagt jetzt sofort Bescheid, wenn zum Hochladen ein neues Script in Streamer.bot fehlt."
+      ],
+      "scripts": [
+        "TodoTimer.cs"
+      ]
+    },
     {
       "version": "1.2",
       "neu": [

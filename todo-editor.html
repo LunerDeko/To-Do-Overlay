@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.2">
+<meta name="todo-version" content="1.2.1">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -535,6 +535,8 @@ async function upload(target){
   if (file.size > 3 * 1024 * 1024) return status.textContent = 'Die Datei ist zu groß. Höchstens 3 MB sind möglich.';
   if (!file.size) return status.textContent = 'Die Datei ist leer.';
   if (ws.readyState !== WebSocket.OPEN) return status.textContent = 'Keine Verbindung zu Streamer.bot.';
+  if (timerState && !(target.path in timerState)) // älteres Script kennt diese Datei noch nicht
+    return status.textContent = 'Dafür braucht die Action „Todo Timer“ in Streamer.bot den neuen Code. Du findest ihn ganz unten unter „Alle C#-Scripts“.';
   const base64 = await new Promise((done, fail) => {
     const reader = new FileReader();
     reader.onload = () => done(reader.result.split(',')[1]); reader.onerror = fail;
