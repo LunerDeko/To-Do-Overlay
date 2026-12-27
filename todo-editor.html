@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.5">
+<meta name="todo-version" content="1.4.6">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -159,7 +159,7 @@ const sortField = ['sort','Sortierung','select','time', [['time','Nach Zeitpunkt
 // Gemeinsame Einstellungen
 const groups = {
   'Farben': [['bg','Hintergrund','color','#ffb272'], ['title','Titel','color','#8c252a'], ['text','Aufgaben','color','#8c252a'],
-    ['name','Namen','color','#8c252a'], ['number','Nummern','color','#d06e4a'], ['bar','Ladebalken','color','#d06e4a'],
+    ['nameColor','Namen','color','#000000'], ['number','Nummern','color','#d06e4a'], ['bar','Ladebalken','color','#d06e4a'],
     ['track','Ladebalken-Hintergrund','color','#8c252a'], ['stripe','Ladebalken-Streifen','color','#dd977d'],
     ['scrollBar','Scrollbalken','color','#d06e4a'], ['scrollTrack','Scrollbalken-Hintergrund','color','#e28f60'], ['count','Zähler','color','#d06e4a'], ['percent','Prozent','color','#8c252a'],
     ['shadow','Schatten der Schrift','color','#000000'], ['iconShadow','Schatten am Titel','color','#000000'], ['bgA','Deckkraft','range',100,0,100]],
@@ -377,7 +377,7 @@ function colorsDone(result){
 }
 {
   const hint = document.createElement('p'); hint.className = 'hint';
-  hint.textContent = 'Löscht die Farben aller Zuschauer, auch die über die Belohnung gewählten. Wer Aufgaben hat, bekommt danach wieder automatisch eine.';
+  hint.textContent = 'Alle Zuschauer haben die Farbe „Namen“, bis sie sich über die Belohnung eine eigene wünschen. Der Knopf löscht alle eigenen Farben wieder.';
   [...fields.children].find(s => s.firstChild.textContent === 'Farben').append(colorButton, hint);
 }
 

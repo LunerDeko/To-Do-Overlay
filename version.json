@@ -1,6 +1,15 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "verlauf": [
+    {
+      "version": "1.4.6",
+      "neu": [
+        "Namen im Chat haben am Anfang alle dieselbe Farbe (Schwarz, änderbar unter „Farben“ → „Namen“), eigene Farben gibt es nur noch über die Belohnung"
+      ],
+      "scripts": [
+        "TodoOverlayStart.cs"
+      ]
+    },
     {
       "version": "1.4.5",
       "neu": [

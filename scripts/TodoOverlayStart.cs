@@ -10,10 +10,6 @@ public class CPHInline
     private static readonly string Ordner =
         Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
 
-    // Farben, die neue Namen der Reihe nach bekommen
-    private static readonly string[] Palette =
-        { "#8c252a", "#1f4e8c", "#1f5c4a", "#6b2a86", "#7a4a00", "#a0185a", "#005f6b", "#3d3a9e" };
-
     public bool Execute()
     {
         SendeStil();
@@ -230,25 +226,18 @@ public class CPHInline
         return ergebnis;
     }
 
-    // Farbe aus data\farben.ini holen oder neu vergeben (dort von Hand änderbar)
+    // Gewünschte Farbe aus data\farben.ini. Ohne Eintrag gilt die Farbe „Namen“ aus dem Editor
     private string Farbe(string name)
     {
         string pfad = Path.Combine(Ordner, "farben.ini");
-        var zeilen = File.Exists(pfad)
-            ? new List<string>(File.ReadAllLines(pfad, Encoding.UTF8))
-            : new List<string> { "[Farben]" };
+        if (!File.Exists(pfad)) return "";
 
-        foreach (string zeile in zeilen)
+        foreach (string zeile in File.ReadAllLines(pfad, Encoding.UTF8))
         {
             string[] paar = zeile.Split(new[] { '=' }, 2);
             if (paar.Length == 2 && paar[0].Equals(name, StringComparison.OrdinalIgnoreCase))
                 return paar[1].Trim();
         }
-
-        string farbe = Palette[(zeilen.Count - 1) % Palette.Length];
-        zeilen.Add(name + "=" + farbe);
-        Directory.CreateDirectory(Ordner);
-        File.WriteAllLines(pfad, zeilen, Encoding.UTF8);
-        return farbe;
+        return "";
     }
 }
