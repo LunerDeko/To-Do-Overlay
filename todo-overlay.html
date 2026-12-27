@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="todo-version" content="1.0.0">
+<title>To-Do Overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#ffb272; --bgA:100%; --title:#8c252a; --text:#8c252a; --name:#8c252a; --number:#d06e4a;
+    --track:#8c252a; --bar:#d06e4a; --count:#d06e4a; --percent:#8c252a;
+    --width:362px; --maxH:600px; --radius:24px; --font:15px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{text-shadow:0 var(--shadowSize,2px) calc(var(--shadowSize,2px) * 1.5) color-mix(in srgb,var(--shadow,#000) var(--shadowA,35%),transparent);background:transparent;overflow:hidden;font-family:var(--family,Nunito),Nunito,"Segoe UI",sans-serif}
+  #wrap{display:flex;gap:17px;align-items:flex-start;padding:8px}
+  .box{font-family:var(--family,Nunito),Nunito,"Segoe UI",sans-serif;width:var(--width);max-height:var(--maxH);display:flex;flex-direction:column;overflow:hidden;
+       padding:var(--padTop,42px) var(--padRight,42px) var(--padBottom,34px) var(--padLeft,42px);border-radius:var(--radius);
+       background:color-mix(in srgb,var(--bg) var(--bgA),transparent)}
+  h1{color:var(--title);font-family:var(--titleFamily,var(--family,Nunito)),Nunito,"Segoe UI",sans-serif;font-size:var(--titleSize,15px);font-weight:900;letter-spacing:.5px;text-transform:uppercase;flex:none}
+  /* Drei Punkte links und/oder rechts vom Titel, mit eigenem Schatten */
+  h1{--glow:color-mix(in srgb,var(--iconShadow,var(--shadow,#000)) var(--iconShadowA,var(--shadowA,35%)),transparent);--drop:var(--iconShadowSize,var(--shadowSize,2px))}
+  h1.dotsleft::before,h1.dotsright::after{content:"⋮";color:var(--number);text-shadow:0 var(--drop) calc(var(--drop) * 1.5) var(--glow)}
+  h1.dotsleft::before{margin-right:16px} h1.dotsright::after{margin-left:16px}
+  h1.center{text-align:center}
+  h1.right{text-align:right}
+  h1 img{height:var(--iconSize,24px);max-width:60%;object-fit:contain;vertical-align:middle;margin:-4px 0;filter:drop-shadow(0 var(--drop) var(--drop) var(--glow))}
+  h1 img:first-child{margin-right:12px} h1 img:last-child{margin-left:12px}
+  .view{overflow:hidden;min-height:0;flex:0 1 auto;margin:22px 0}
+  .row{display:flex;gap:7px;padding:4px 0;font-size:var(--font);font-weight:700;color:var(--text);white-space:nowrap}
+  .name{color:var(--name);flex:none}
+  .num{color:var(--number);flex:none}
+  .task{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .done .task{text-decoration:line-through;opacity:.5}
+  .done .name{opacity:.5}
+  .gap{height:18px}
+  .emote{height:1.4em;vertical-align:middle;margin:-.25em 0}
+  .done .emote{opacity:.5}
+  .track{height:6px;border-radius:3px;background:var(--track);overflow:hidden;flex:none;margin-top:auto} /* Balken bleibt am unteren Rand */
+  .fill{height:100%;width:0;background:var(--bar);transition:width .4s}
+  .foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:var(--footSize,12px);font-weight:900;flex:none}
+  .foot.day{margin-top:4px}
+  /* Ladebalken samt Text unter dem Titel statt unter der Liste */
+  .bartop .track{margin-top:16px}
+  .bartop .view{order:1;margin:16px 0 0}
+  .count{color:var(--count)} .percent{color:var(--percent)}
+
+  /* Timer: nimmt die Farben der Liste (Nummern und Titel) */
+  .timer{width:var(--tWidth,var(--width));margin:8px;padding:var(--tPadTop,34px) var(--tPadRight,42px) var(--tPadBottom,32px) var(--tPadLeft,42px);border-radius:var(--tRadius,var(--radius));display:flex;align-items:center;
+         justify-content:space-between;gap:20px;background:color-mix(in srgb,var(--bg) var(--bgA),transparent)}
+  .timer + #wrap{padding-top:9px}
+  .clock{flex:none}
+  .time{color:var(--number);font-weight:700;line-height:1;white-space:nowrap}
+  .time span{display:inline-block;width:var(--digit,.6em);text-align:center} /* feste Breite, damit nichts wackelt */
+  .time .sep{width:var(--sep,.28em)}
+  .dots{display:flex;justify-content:space-between;margin-top:12px;padding:0 2px}
+  .dots i{width:var(--dot,7px);height:var(--dot,7px);border-radius:50%;background:var(--number);transition:background .6s}
+  .dots i.on{background:var(--title)}
+  .btns{display:flex;gap:10px;flex:none}
+  .btn{width:38px;height:34px;border-radius:11px;border:3px solid var(--title);background:var(--number);color:var(--title);
+       display:grid;place-items:center;opacity:.4;transition:all .4s}
+  .btn svg{width:16px;height:16px;fill:currentColor}
+  .btn.on{opacity:1;transform:scale(1.18);background:var(--title);color:var(--bg);box-shadow:0 3px 8px #0005}
+  /* Eigene Bilder statt der Symbole: hervorgehoben in echten Farben, sonst in den Farben des Timers */
+  .btns{align-items:center}
+  .btn.pic,.btn.pic.on{width:auto;height:auto;border:0;border-radius:0;background:none;box-shadow:none}
+  .btn.pic{opacity:.75} .btn.pic.on{opacity:1}
+  .btn.pic img{display:block;height:var(--btnSize,38px);max-width:calc(var(--btnSize,38px) * 2);object-fit:contain;filter:url(#tint)}
+  .btn.pic.on img{filter:drop-shadow(0 3px 4px #0005)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix id="tintMatrix" type="matrix"/></filter></svg>
+<div id="wrap"></div>
+<script>
+// Adresse: todo-overlay.html?list=streamer | ?list=chat | ?list=timer | ohne Angabe = alles
+const params = new URLSearchParams(location.search);
+const preview = params.has('preview');
+const which = params.get('list') || 'both';
+const port = params.get('port') || 6968;
+
+let style = {titleStreamer:'My List', titleChat:'Chat To-Do', maxName:14, maxTask:40, speed:25, footLeft:'{erledigt} of {gesamt}', footRight:'{prozent}%', dayLeft:'Today: {tagErledigt} of {tagGesamt}', dayRight:'{tagProzent}%', sort:'time', grow:1200, timerFont:44, timerVol:50};
+let data = {streamer:[], chat:[]};
+
+const boxes = ['streamer','chat'].filter(k => which === 'both' || which === k).map(key => {
+  const el = document.createElement('div');
+  el.className = 'box';
+  el.innerHTML = '<h1></h1><div class="view"><div class="inner"></div></div>' +
+    '<div class="track"><div class="fill"></div></div><div class="foot"><span class="count"></span><span class="percent"></span></div>' +
+    '<div class="foot day"><span class="count"></span><span class="percent"></span></div>';
+  document.getElementById('wrap').appendChild(el);
+  return {key, p: key === 'streamer' ? 's_' : 'c_', el, view:el.querySelector('.view'), inner:el.querySelector('.inner'), offset:0, loop:0};
+});
+
+// Jede Liste hat eigene Einstellungen: s_… für den Streamer, c_… für den Chat. Früher galten sie für beide gemeinsam
+const legacy = {
+  s_: {title:'titleStreamer', listFont:'fontStreamer', listFontCustom:'fontStreamerCustom', titleFont:'fontTitle', titleFontCustom:'fontTitleCustom'},
+  c_: {title:'titleChat', listFont:'fontChat', listFontCustom:'fontChatCustom', titleFont:'fontTitle', titleFontCustom:'fontTitleCustom'}
+};
+const own = (b, key) => style[b.p + key] ?? style[legacy[b.p][key] || key];
+
+const cut = (s, max) => { const c = Array.from(String(s)); return c.length > max ? c.slice(0, max - 1).join('') + '…' : String(s); };
+
+// ===== Emotes: Name -> Bildadresse =====
+const emotes = new Map();
+try { for (const [n, u] of JSON.parse(localStorage.getItem('todo-emotes') || '[]')) emotes.set(n, u); } catch {}
+const twitchEmotes = new Map(emotes); // nur diese werden gemerkt
+let emotesFor = null;
+
+// Twitch-Emotes aus Chatnachrichten lernen
+function learn(chat){
+  const message = chat?.message || chat;
+  const text = String(message?.message || chat?.text || '');
+  let changed = false;
+  for (const e of message?.emotes || chat?.emotes || []){
+    const name = e.name || text.slice(e.startIndex, e.endIndex + 1);
+    const url = e.imageUrl;
+    if (!name || !/^https:\/\//.test(url || '') || emotes.get(name) === url) continue;
+    emotes.set(name, url); twitchEmotes.set(name, url); changed = true;
+  }
+  if (!changed) return;
+  try { localStorage.setItem('todo-emotes', JSON.stringify([...twitchEmotes].slice(-1000))); } catch {}
+  render();
+}
+
+// 7TV, BetterTTV und FrankerFaceZ: globale und Kanal-Emotes laden
+async function loadEmotes(id){
+  if (!id || emotesFor === id) return;
+  emotesFor = id;
+  const get = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [ffzG, ffzC, bttvG, bttvC, stvG, stvC] = await Promise.all([
+    get('https://api.frankerfacez.com/v1/set/global'),
+    get('https://api.frankerfacez.com/v1/room/id/' + id),
+    get('https://api.betterttv.net/3/cached/emotes/global'),
+    get('https://api.betterttv.net/3/cached/users/twitch/' + id),
+    get('https://7tv.io/v3/emote-sets/global'),
+    get('https://7tv.io/v3/users/twitch/' + id)
+  ]);
+  for (const res of [ffzG, ffzC]) for (const set of Object.values(res?.sets || {}))
+    for (const e of set.emoticons || []){
+      const url = e.urls?.['2'] || e.urls?.['1'];
+      if (url) emotes.set(e.name, url.startsWith('//') ? 'https:' + url : url);
+    }
+  for (const e of [...(bttvG || []), ...(bttvC?.channelEmotes || []), ...(bttvC?.sharedEmotes || [])])
+    emotes.set(e.code, `https://cdn.betterttv.net/emote/${e.id}/2x`);
+  for (const e of [...(stvG?.emotes || []), ...(stvC?.emote_set?.emotes || [])])
+    emotes.set(e.name, `https://cdn.7tv.app/emote/${e.id}/2x.webp`);
+  render();
+}
+
+// Aufgabentext kürzen und Emote-Namen durch Bilder ersetzen (ein Emote zählt als 2 Zeichen)
+function taskSpan(text, max){
+  const out = span('task', '');
+  const parts = String(text).split(/(\s+)/).filter(Boolean);
+  const size = p => emotes.has(p) ? 2 : Array.from(p).length;
+  const tooLong = parts.reduce((sum, p) => sum + size(p), 0) > max;
+  let left = tooLong ? max - 1 : max;
+  for (const part of parts){
+    if (size(part) > left){
+      if (!emotes.has(part)) out.append(Array.from(part).slice(0, left).join(''));
+      break;
+    }
+    left -= size(part);
+    if (emotes.has(part)){
+      const img = document.createElement('img');
+      img.className = 'emote'; img.src = emotes.get(part); img.alt = part;
+      img.onerror = () => img.replaceWith(part);
+      out.append(img);
+    } else out.append(part);
+  }
+  if (tooLong) out.append('…');
+  return out;
+}
+
+// C:\data\ton.mp3 -> file:///C:/data/ton.mp3
+function fileUrl(path){
+  return 'file:///' + path.split(/[\\/]/).filter(Boolean).map((p, i) => i ? encodeURIComponent(p) : p).join('/');
+}
+
+function span(cls, text){ const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; }
+
+// Nummeriert werden nur offene Aufgaben, je Person neu ab 1
+function rows(b, tasks, user, color){
+  let n = 0;
+  return tasks.map(t => {
+    const r = document.createElement('div');
+    r.className = 'row' + (t.done ? ' done' : '');
+    if (user !== null){
+      const name = span('name', cut(user, own(b, 'maxName')));
+      if (/^#[0-9a-f]{6}$/i.test(color || '')) name.style.color = color; // eigene Farbe der Person
+      r.append(name);
+    }
+    if (!t.done) r.append(span('num', (++n) + '.'));
+    r.append(taskSpan(t.text, own(b, 'maxTask')));
+    return r;
+  });
+}
+
+// Titel mit drei Punkten, eigenem Bild oder nichts. Nur neu aufbauen, wenn sich etwas ändert, sonst ruckeln GIFs
+let titleImages = {s_:'', c_:''}; // Pfade, kommen mit dem Timer-Stand von Streamer.bot
+function drawTitle(b, title){
+  const align = ['center', 'right'].includes(own(b, 'titleAlign')) ? own(b, 'titleAlign') : '', titleImage = titleImages[b.p];
+  let icon = own(b, 'titleIcon') || (style.titleDots === false ? 'none' : 'dots');
+  if (icon === 'image' && !titleImage) icon = 'dots'; // noch kein Bild hochgeladen
+  const side = own(b, 'iconPos') || {center:'both', right:'right'}[align] || 'left';
+  const left = side !== 'right', right = side !== 'left';
+  const key = JSON.stringify([title, align, side, icon, icon === 'image' && titleImage]);
+  if (b.titleKey === key) return;
+  b.titleKey = key;
+  const h1 = b.el.querySelector('h1');
+  h1.className = align;
+  h1.classList.toggle('dotsleft', icon === 'dots' && left);
+  h1.classList.toggle('dotsright', icon === 'dots' && right);
+  const parts = [title];
+  if (icon === 'image'){
+    const picture = () => {
+      const img = document.createElement('img');
+      img.src = fileUrl(titleImage); img.alt = '';
+      img.onerror = () => img.remove();
+      return img;
+    };
+    if (left) parts.unshift(picture());
+    if (right) parts.push(picture());
+  }
+  // Text in ein span, damit :first-child und :last-child nur die Bilder treffen
+  h1.replaceChildren(...parts.map(p => typeof p === 'string' ? span('', p) : p));
+}
+
+function render(){
+  for (const b of boxes){
+    const before = b.el.getBoundingClientRect().height; // auch mitten in einer laufenden Animation
+    b.el.getAnimations().forEach(a => a.cancel());
+    const title = String(own(b, 'title') ?? '').trim();
+    b.el.querySelector('h1').style.display = title ? '' : 'none'; // ohne Titel auch keine drei Punkte
+    drawTitle(b, title);
+    const barTop = own(b, 'barPos') === 'top';
+    b.el.classList.toggle('bartop', barTop);
+    b.view.style.marginTop = title || barTop ? '' : '0';
+    b.el.querySelector('.track').style.marginTop = barTop && !title ? '0' : '';
+    const list = document.createElement('div');
+    let all = [];
+    if (b.key === 'streamer'){ all = data.streamer || []; list.append(...rows(b, all, null)); }
+    else {
+      const people = [...(data.chat || [])];
+      if (style.sort === 'name') people.sort((a, c) => a.user.localeCompare(c.user, 'de', {sensitivity:'base'}));
+      const entries = [];
+      for (const p of people){
+        all = all.concat(p.tasks);
+        rows(b, p.tasks, p.user, p.color).forEach((row, i) => entries.push({row, since:p.tasks[i].seit || 0}));
+      }
+      // 'person' = Reihenfolge lassen: wer zuerst kam, steht oben
+      if (style.sort === 'time') entries.sort((a, c) => a.since - c.since);
+      list.append(...entries.map(e => e.row));
+    }
+    // Offene oben, erledigte unten (Reihenfolge innerhalb bleibt)
+    list.append(...list.querySelectorAll('.row.done'));
+    b.view.style.display = all.length ? '' : 'none';
+    b.el.querySelector('h1').style.marginBottom = all.length || barTop ? '0' : '45px';
+    b.inner.replaceChildren(list);
+    b.inner.style.transform = '';
+    b.loop = 0;
+    // Passt nicht alles hinein: Liste verdoppeln, damit sie endlos durchlaufen kann
+    if (list.offsetHeight > b.view.clientHeight + 1){
+      const space = document.createElement('div'); space.className = 'gap'; list.append(space);
+      b.inner.append(list.cloneNode(true));
+      b.loop = list.offsetHeight;
+      b.offset %= b.loop;
+      b.inner.style.transform = `translateY(${-b.offset}px)`;
+    } else b.offset = 0;
+    const done = all.filter(t => t.done).length;
+    const pct = all.length ? Math.round(done / all.length * 100) : 0;
+    // Tag: heute Erledigtes (auch nach !hide) und alles, was noch offen ist
+    const open = all.length - done, dayDone = data.tag?.[b.key] || 0, dayAll = dayDone + open;
+    const values = {erledigt:done, gesamt:all.length, offen:open, prozent:pct,
+      tagerledigt:dayDone, taggesamt:dayAll, tagprozent:dayAll ? Math.round(dayDone / dayAll * 100) : 0};
+    const fillIn = text => String(text ?? '').replace(/\{(\w+)\}/g, (m, k) => values[k.toLowerCase()] ?? m).trim();
+    const line = (cls, left, right) => {
+      const foot = b.el.querySelector(cls);
+      foot.querySelector('.count').textContent = left;
+      foot.querySelector('.percent').textContent = right;
+      foot.style.display = left || right ? '' : 'none';
+    };
+    line('.foot:not(.day)', fillIn(own(b, 'footLeft')), fillIn(own(b, 'footRight')));
+    const showDay = own(b, 'showDay') && data.tag;
+    line('.day', showDay ? fillIn(own(b, 'dayLeft')) : '', showDay ? fillIn(own(b, 'dayRight')) : '');
+    b.el.querySelector('.fill').style.width = pct + '%';
+    // Höhe gleitend ändern statt zu springen
+    const after = b.el.getBoundingClientRect().height;
+    const grow = Number(own(b, 'grow'));
+    if (Math.abs(after - before) > 1 && grow > 0)
+      b.el.animate([{height: before + 'px'}, {height: after + 'px'}], {duration: grow, easing: 'ease-in-out'});
+  }
+}
+
+// ===== Timer =====
+// Streamer.bot schickt den Stand, das Overlay zählt herunter. Am Ende einer Phase bleibt es
+// bei 0 stehen, bis !timerplay die nächste startet.
+// index: gerade = Arbeit, ungerade = Pause; die lange Pause ist die letzte Phase der Runde
+let timer = {work:1800, short:300, long:900, longOn:false, longAfter:5, running:false, index:0, endsAt:0, remaining:1800000};
+let timerEl = null;
+if (which === 'both' || which === 'timer'){
+  timerEl = document.createElement('div');
+  timerEl.className = 'timer';
+  timerEl.innerHTML = '<div class="clock"><div class="time"></div><div class="dots"></div></div><div class="btns">' +
+    '<div class="btn play"><svg viewBox="0 0 16 16"><path d="M4 1.8v12.4a1 1 0 0 0 1.5.9l9-6.2a1 1 0 0 0 0-1.8l-9-6.2A1 1 0 0 0 4 1.8z"/></svg></div>' +
+    '<div class="btn pause"><svg viewBox="0 0 16 16"><rect x="2.5" y="1.5" width="4" height="13" rx="1.4"/><rect x="9.5" y="1.5" width="4" height="13" rx="1.4"/></svg></div></div>';
+  document.getElementById('wrap').before(timerEl);
+  if (which === 'timer') document.getElementById('wrap').style.display = 'none';
+}
+// Symbole oder eigene Bilder. Nur neu aufbauen, wenn sich etwas ändert, sonst ruckeln GIFs
+let phaseImages = {play:'', pause:''}; // Pfade, kommen mit dem Timer-Stand
+const standardIcons = timerEl && {play: timerEl.querySelector('.play').innerHTML, pause: timerEl.querySelector('.pause').innerHTML};
+function drawButtons(){
+  if (!timerEl) return;
+  // Einfärben: dunkle Stellen in der Titelfarbe, helle zwischen Nummern- und Hintergrundfarbe
+  const css = getComputedStyle(document.documentElement);
+  const rgb = name => (css.getPropertyValue(name).trim().slice(1).match(/../g) || []).map(h => parseInt(h, 16) / 255);
+  const dark = rgb('--title'), number = rgb('--number'), bg = rgb('--bg');
+  const row = c => { const d = number[c] * .45 + bg[c] * .55 - dark[c]; return `${.2126 * d} ${.7152 * d} ${.0722 * d} 0 ${dark[c]}`; };
+  document.getElementById('tintMatrix').setAttribute('values', [row(0), row(1), row(2), '0 0 0 1 0'].join(' '));
+
+  for (const kind of ['play', 'pause']){
+    const el = timerEl.querySelector('.' + kind), path = style.btnMode === 'image' ? phaseImages[kind] : '';
+    if ((el.dataset.path || '') === path) continue;
+    el.dataset.path = path;
+    const standard = () => { el.classList.remove('pic'); el.innerHTML = standardIcons[kind]; fitTimer(); };
+    if (!path){ standard(); continue; }
+    const img = document.createElement('img');
+    img.alt = ''; img.onload = fitTimer; img.onerror = standard; // Datei fehlt oder ist kaputt
+    img.src = fileUrl(path);
+    el.classList.add('pic');
+    el.replaceChildren(img);
+  }
+}
+function setPhaseImages(t){
+  phaseImages = {play: t.imageWork || '', pause: t.imagePause || ''};
+  drawButtons();
+}
+
+const roundLength = t => t.longOn ? t.longAfter * 2 : 10; // = Anzahl der Punkte
+const phaseSeconds = (t, i) => i % 2 === 0 ? t.work : t.longOn && i === roundLength(t) - 1 ? t.long : t.short;
+
+function timerTick(){
+  if (!timerEl) return;
+  const now = Date.now();
+  if (timer.running){
+    timer.remaining = Math.max(0, timer.endsAt - now);
+    if (!timer.remaining){
+      timer.running = false;
+      if (now - timer.endsAt < 3000 && !preview) signal(style.timerVol, style.twoSounds && timer.index % 2 === 1); // nach einem Neuladen nicht nachträglich läuten
+    }
+  }
+  drawTimer();
+}
+
+let drawn = '';
+function drawTimer(){
+  const left = Math.ceil(timer.remaining / 1000);
+  const h = Math.floor(left / 3600), two = n => String(n).padStart(2, '0');
+  const text = (h ? h + ':' + two(Math.floor(left / 60) % 60) : two(Math.floor(left / 60))) + ':' + two(left % 60);
+  const count = roundLength(timer), work = timer.index % 2 === 0;
+  const over = timer.remaining <= 0, active = timer.running || over; // over = Phase zu Ende, wird vielleicht überzogen
+  const key = [text, count, timer.index, active].join('|');
+  if (key === drawn) return;
+  drawn = key;
+
+  const time = timerEl.querySelector('.time'), dots = timerEl.querySelector('.dots');
+  const sameLength = time.childElementCount === text.length;
+  time.replaceChildren(...Array.from(text, c => span(c === ':' ? 'sep' : '', c)));
+  if (!sameLength) fitTimer();
+  if (dots.childElementCount !== count){
+    dots.replaceChildren(...Array.from({length:count}, () => document.createElement('i')));
+    dots.style.setProperty('--dot', Math.min(7, 90 / count) + 'px');
+  }
+  [...dots.children].forEach((d, i) => d.classList.toggle('on', i < timer.index + (over ? 1 : 0)));
+  // Angehalten: kein Symbol steht hervor. Beim Überziehen bleibt es das der alten Phase
+  timerEl.querySelector('.play').classList.toggle('on', active && work);
+  timerEl.querySelector('.pause').classList.toggle('on', active && !work);
+}
+
+// Zeit verkleinern, falls sie nicht neben die Symbole passt
+function fitTimer(){
+  if (!timerEl) return;
+  const time = timerEl.querySelector('.time');
+  // Breite der Ziffern in der gewählten Schrift messen
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = '700 100px ' + getComputedStyle(time).fontFamily;
+  const em = text => Math.max(...Array.from(text, c => pen.measureText(c).width)) / 100;
+  time.style.setProperty('--digit', Math.max(.35, em('0123456789') + .02) + 'em');
+  time.style.setProperty('--sep', Math.max(.28, em(':')) + 'em');
+  time.style.fontSize = style.timerFont + 'px';
+  const box = getComputedStyle(timerEl);
+  const room = timerEl.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - timerEl.querySelector('.btns').offsetWidth - 20;
+  if (time.offsetWidth > room) time.style.fontSize = Math.max(12, style.timerFont * room / time.offsetWidth) + 'px';
+}
+
+// Signalton: eigene Datei oder drei kurze Glockentöne (dieselben Funktionen stehen im Editor)
+let player = null;
+function signal(volume, breakEnd){ // breakEnd = eigener Ton für das Ende der Pause
+  if (!(volume > 0)) return;
+  player?.pause();
+  const path = breakEnd ? timer.sound2 : timer.sound;
+  if (!path) return chime(volume, breakEnd);
+  player = new Audio(fileUrl(path));
+  player.volume = volume / 100;
+  player.play().catch(e => { if (e.name !== 'AbortError') chime(volume, breakEnd); }); // Datei fehlt oder ist kaputt
+}
+let audio;
+function chime(volume, breakEnd){
+  audio ??= new AudioContext();
+  audio.resume();
+  (breakEnd ? [1047, 784, 659] : [659, 784, 1047]).forEach((f, i) => {
+    const start = audio.currentTime + .05 + i * .22, tone = audio.createOscillator(), gain = audio.createGain();
+    tone.frequency.value = f;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume / 100 * .6, start + .015);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + .9);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(start); tone.stop(start + 1);
+  });
+}
+
+let last = 0;
+function tick(now){
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  for (const b of boxes) if (b.loop){
+    b.offset = (b.offset + Number(own(b, 'speed')) * dt) % b.loop;
+    b.inner.style.transform = `translateY(${-b.offset}px)`;
+  }
+  requestAnimationFrame(tick);
+}
+
+// Schriftart: aus Google Fonts laden. Auf dem PC installierte Schriften gehen direkt
+const localFonts = ['Nunito', 'Segoe UI', 'Arial', 'Comic Sans MS']; // Nunito ist oben schon eingebunden
+const fonts = {}; // je Stelle: aktuelle Schrift und laufende Verzögerung
+function setFont(id, name, custom, el, cssVar){
+  let wanted = name === 'custom' ? custom : name;
+  wanted = String(wanted || '').replace(/["\\\n;{}]/g, '').trim();
+  if (wanted === 'same') wanted = ''; // wie die allgemeine Schriftart
+  const f = fonts[id] ??= {name:'', timeout:0};
+  if (wanted === f.name) return;
+  f.name = wanted;
+  clearTimeout(f.timeout);
+  if (!wanted) return el.style.removeProperty(cssVar);
+  el.style.setProperty(cssVar, '"' + wanted + '"');
+  f.timeout = setTimeout(() => loadFont(wanted), 500); // beim Tippen nicht jeden Buchstaben laden
+}
+function loadFont(name){
+  if (localFonts.includes(name)) return;
+  localFonts.push(name); // nur einmal laden
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css?family=' + encodeURIComponent(name) + ':600,700,900&display=swap';
+  link.onload = () => Promise.all([600, 700, 900].map(w => document.fonts.load(w + ' 20px "' + name + '"')))
+    .catch(() => {}).then(() => { render(); fitTimer(); });
+  link.onerror = () => link.remove(); // gibt es dort nicht: installierte Schrift oder Nunito
+  document.head.append(link);
+}
+function applyFonts(){
+  const root = document.documentElement;
+  setFont('alle', style.fontFamily, style.fontCustom, root, '--family');
+  for (const b of boxes){
+    setFont(b.p + 'liste', own(b, 'listFont'), own(b, 'listFontCustom'), b.el, '--family');
+    setFont(b.p + 'titel', own(b, 'titleFont'), own(b, 'titleFontCustom'), b.el, '--titleFamily');
+  }
+}
+
+function setTitleImages(t){
+  const s = t.image || '', c = t.imageChat || s; // ohne eigenes Bild nimmt der Chat das der Streamer-Liste
+  if (s === titleImages.s_ && c === titleImages.c_) return;
+  titleImages = {s_:s, c_:c};
+  render();
+}
+
+function applyStyle(s){
+  style = {...style, ...s};
+  const root = document.documentElement.style;
+  for (const k of ['bg','title','text','name','number','track','bar','count','percent','shadow','iconShadow'])
+    if (style[k]) root.setProperty('--' + k, style[k]);
+  if (style.bgA !== undefined) root.setProperty('--bgA', style.bgA + '%');
+  if (style.shadowA !== undefined) root.setProperty('--shadowA', style.shadowA + '%');
+  for (const k of ['tPadTop','tPadRight','tPadBottom','tPadLeft','tWidth','tRadius','btnSize','shadowSize','width','radius'])
+    if (style[k] !== undefined) root.setProperty('--' + k, style[k] + 'px');
+  for (const b of boxes){
+    for (const k of ['padTop','padRight','padBottom','padLeft','titleSize','iconSize','iconShadowSize','footSize','width','maxH','radius','font'])
+      if (own(b, k) !== undefined) b.el.style.setProperty('--' + k, own(b, k) + 'px');
+    if (own(b, 'iconShadowA') !== undefined) b.el.style.setProperty('--iconShadowA', own(b, 'iconShadowA') + '%');
+  }
+  applyFonts();
+  render();
+  drawButtons();
+  fitTimer();
+}
+
+function connect(){
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({request:'Subscribe', id:'sub', events:{General:['Custom'], Twitch:['ChatMessage']}}));
+    ws.send(JSON.stringify({request:'DoAction', id:'start', action:{name:'Todo Overlay Start'}}));
+    ws.send(JSON.stringify({request:'DoAction', id:'timer', action:{name:'Todo Timer'}, args:{timerBefehl:'status'}}));
+  };
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.event?.source === 'Twitch' && msg.event.type === 'ChatMessage') return learn(msg.data);
+    if (msg.event?.type !== 'Custom' || !msg.data) return;
+    if (msg.data.event === 'todo-data'){ data = msg.data; render(); loadEmotes(data.streamerId); }
+    if (msg.data.event === 'todo-update' && msg.data.ok) return location.reload(); // neue Fassung liegt bereit
+    if (msg.data.event === 'todo-style') applyStyle(msg.data.style);
+    if (msg.data.event === 'todo-timer'){ setTitleImages(msg.data); setPhaseImages(msg.data); timer = msg.data; if (timer.running) player?.pause(); timerTick(); }
+  };
+  ws.onclose = () => setTimeout(connect, 3000);
+}
+
+if (preview){
+  let n = 0;
+  const t = (text, done=false) => ({text, done, seit:++n});
+  data = {
+    tag:{streamer:4, chat:7},
+    streamer:[t('Overlay testen'), t('Kaffee holen', true), t('Eine sehr lange Aufgabe, die nicht in eine Zeile passt')],
+    chat:[{user:'Luna', color:'#1f5c4a', tasks:[t('Lernen'), t('Aufräumen', true), t('Spazieren gehen')]},
+          {user:'EinSehrLangerBenutzername', tasks:[t('Wäsche waschen'), t('E-Mails beantworten')]}]
+  };
+  data.chat[0].tasks[2].seit = 9; // später hinzugefügt, damit man die Sortierung sieht
+  // Vorführung: beide Listen wachsen und schrumpfen, damit man die Wachstumsdauer sieht
+  const base = data.streamer, luna = data.chat[0].tasks;
+  let big = false;
+  (function demo(){
+    setTimeout(() => {
+      big = !big;
+      data.streamer = big ? [...base, t('Neue Aufgabe'), t('Noch eine Aufgabe'), t('Und eine dritte')] : base;
+      data.chat[0].tasks = big ? [...luna, t('Musik üben'), t('Blumen gießen')] : luna;
+      render(); demo();
+    }, Math.max(...boxes.map(b => Number(own(b, 'grow')))) + 1800);
+  })();
+  // Timer: Solange der echte Timer am Anfang steht, zeigt die Vorschau alle Phasen im Schnelldurchlauf
+  let real = null, demoTimer = {...timer}, step = 0;
+  const demoStep = () => {
+    step %= roundLength(demoTimer);
+    timer = {...demoTimer, running:true, index:step, endsAt:Date.now() + phaseSeconds(demoTimer, step) * 1000};
+    timerTick();
+  };
+  const untouched = t => !t.running && t.index === 0 && t.remaining >= t.work * 1000;
+  setInterval(() => { if (!real){ step++; demoStep(); } }, 2500);
+  demoStep();
+  addEventListener('message', e => {
+    if (e.source !== parent) return;
+    if (e.data?.style) applyStyle(e.data.style);
+    if (e.data?.demoTimer){ demoTimer = {...demoTimer, ...e.data.demoTimer}; if (!real) demoStep(); }
+    if (e.data?.realTimer){
+      setTitleImages(e.data.realTimer);
+      setPhaseImages(e.data.realTimer);
+      const wasReal = real;
+      real = untouched(e.data.realTimer) ? null : e.data.realTimer;
+      if (real){ timer = {...real}; timerTick(); }
+      else if (wasReal){ step = 0; demoStep(); }
+    }
+  });
+} else connect();
+
+render();
+timerTick();
+setInterval(timerTick, 200);
+document.fonts?.ready.then(() => { render(); fitTimer(); });
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

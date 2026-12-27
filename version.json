@@ -1,0 +1,64 @@
+{
+  "version": "1.0.0",
+  "verlauf": [
+    {
+      "version": "1.0.0",
+      "neu": [
+        "Erste Version auf GitHub"
+      ],
+      "scripts": []
+    }
+  ],
+  "scripts": [
+    {
+      "datei": "TodoOverlayStart.cs",
+      "action": "Todo Overlay Start",
+      "ausloeser": ""
+    },
+    {
+      "datei": "TodoStilSpeichern.cs",
+      "action": "Todo Stil speichern",
+      "ausloeser": ""
+    },
+    {
+      "datei": "TodoUpdate.cs",
+      "action": "Todo Update",
+      "ausloeser": ""
+    },
+    {
+      "datei": "TodoTimer.cs",
+      "action": "Todo Timer",
+      "ausloeser": "!timerplay, !timerpause, !timerskip, !timerlang, !timerreset, !timer"
+    },
+    {
+      "datei": "AufgabenHinzufuegen.cs",
+      "action": "Aufgaben hinzufügen",
+      "ausloeser": "!task"
+    },
+    {
+      "datei": "AufgabenAbhaken.cs",
+      "action": "Aufgaben abhaken",
+      "ausloeser": "!done"
+    },
+    {
+      "datei": "AufgabenLoeschen.cs",
+      "action": "Aufgaben löschen",
+      "ausloeser": "!del"
+    },
+    {
+      "datei": "AufgabenVerstecken.cs",
+      "action": "Aufgaben verstecken",
+      "ausloeser": "!hide"
+    },
+    {
+      "datei": "AufgabenReset.cs",
+      "action": "Aufgaben leeren",
+      "ausloeser": "!clear"
+    },
+    {
+      "datei": "AufgabenFarbe.cs",
+      "action": "Aufgaben Farbe",
+      "ausloeser": "Kanalpunkte-Belohnung"
+    }
+  ]
+}

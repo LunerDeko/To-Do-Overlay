@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="todo-version" content="1.0.0">
+<title>To-Do Overlay Editor</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;display:flex;height:100vh;font-family:"Segoe UI",sans-serif;background:#17161d;color:#eee}
+  aside{width:320px;flex:none;overflow:auto;padding:20px;background:#201f29}
+  h2{font-size:14px;margin:18px 0 8px;color:#b4a0fb}
+  label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:7px 0;font-size:14px}
+  select{width:190px;padding:3px} input{width:130px} input[type=color]{width:50px;height:28px;border:0;background:none}
+  .pair{display:flex;gap:6px;align-items:center} input.hex{width:80px;font-family:monospace}
+  button{width:100%;padding:9px;margin-top:8px;border:0;border-radius:8px;cursor:pointer;background:#b4a0fb;font-weight:600}
+  button.second{background:#3a3654;color:#eee}
+  #status{font-size:13px;margin-top:10px;min-height:2.5em}
+  /* Vorschau: wird als Ganzes verkleinert, wenn das Fenster zu schmal ist, damit die Maße stimmen */
+  #stage{flex:1; min-width:0; position:relative; overflow:hidden; background:#2e3233}
+  iframe{position:absolute; left:0; top:0; border:0; transform-origin:0 0; background:#2e3233}
+  #zoominfo{position:absolute; right:10px; bottom:10px; padding:4px 10px; border-radius:8px; background:#17161dcc; font-size:12px; color:#a9a6c0}
+
+  /* Bedienelemente im Stil des Editors */
+  :root{color-scheme:dark; --accent:#b4a0fb; --field:#2b2a38; --line:#454163}
+  aside{width:340px; scrollbar-color:var(--line) transparent}
+  input:not([type=range]):not([type=color]), select{
+    background:var(--field); color:#eee; border:1px solid var(--line); border-radius:8px; padding:5px 8px; font:inherit; font-size:13px}
+  input.hex{font-family:monospace}
+  input:not([type=range]):hover, select:hover{border-color:var(--accent)}
+  input:focus-visible, select:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  select{cursor:pointer; appearance:none; padding-right:28px;
+    background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23b4a0fb' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center}
+  option{background:var(--field)}
+  input[type=color]{width:42px; height:30px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--field); cursor:pointer}
+  input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+  input[type=color]::-webkit-color-swatch{border:0; border-radius:5px}
+  input[type=range]{appearance:none; width:80px; height:6px; flex:none; margin:0; border-radius:3px; cursor:pointer;
+    background:linear-gradient(to right, var(--accent) var(--p,50%), var(--line) var(--p,50%))}
+  input[type=range]::-webkit-slider-thumb{appearance:none; width:16px; height:16px; border-radius:50%; background:var(--accent); border:3px solid #eee}
+  input[type=range]::-moz-range-thumb{width:10px; height:10px; border-radius:50%; background:var(--accent); border:3px solid #eee}
+  /* Einheitliche Spalten: Textfelder und Auswahllisten 170px, Zahlen und Farbcodes 80px, alles rechtsbündig und gleich hoch */
+  label > select, label > input:not([type=checkbox]){width:170px; height:30px; flex:none}
+  details label:not(.chip):not(.reply):not([hidden]){min-height:30px}
+  input.num, input.hex{width:80px; height:30px; flex:none}
+  input.num{text-align:right; font-variant-numeric:tabular-nums}
+  .pair{gap:10px; flex:none} .pair:has(.hex){gap:6px}
+  .hint{margin:2px 0 8px; font-size:12px; color:#a9a6c0}
+  button{transition:filter .15s} button:hover{filter:brightness(1.15)}
+  #save{color:#17161d}
+  button.second{border:1px solid var(--line); background:var(--field)}
+  iframe{color-scheme:normal} /* sonst bekommt die Vorschau einen weißen Grund */
+  details{border-bottom:1px solid var(--line)}
+  summary{display:flex; justify-content:space-between; padding:12px 0; cursor:pointer; list-style:none; font-size:14px; font-weight:600; color:var(--accent)}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"▸"} details[open] > summary::after{content:"▾"}
+  summary:hover{filter:brightness(1.15)}
+  summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  details[open]{padding-bottom:8px}
+  #fields{margin-bottom:12px}
+  /* Unterkategorien in den beiden Listen */
+  #fields details details{border:1px solid var(--line); border-radius:8px; margin-bottom:8px; padding:0 10px; margin-inline:-10px}
+  #fields details details summary{padding:9px 0; font-size:13px; color:#eee}
+  #update{margin-top:14px; padding-top:12px; border-top:1px solid var(--line); font-size:12px; color:#a9a6c0}
+  #update ul{margin:6px 0; padding-left:18px} #update .new{color:var(--accent); font-size:14px; font-weight:600}
+  #update .warn{color:#ffcf7a}
+  button:disabled{opacity:.5}
+  #scripts{margin-top:10px} #scripts details{border:0}
+  .script{display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--line)}
+  .script b{display:block; color:#eee; font-size:13px} .script > div:first-child{min-width:0}
+  .script .acts{display:flex; gap:6px; flex:none}
+  .script button{width:auto; margin:0; padding:5px 8px; font-size:12px}
+  fieldset{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; padding:8px 10px 10px; border:1px solid var(--line); border-radius:8px}
+  legend{padding:0 5px; font-size:13px; font-weight:600}
+  label.chip, label.reply{justify-content:flex-start; gap:5px; margin:0; font-size:12px; cursor:pointer}
+  label.chip{padding:4px 9px 4px 6px; border:1px solid var(--line); border-radius:14px; background:var(--field)}
+  label.chip:has(:checked){border-color:var(--accent)}
+  label.reply{flex-basis:100%; margin-top:2px; color:#a9a6c0}
+  .chip input[type=checkbox], .reply input[type=checkbox]{width:14px; height:14px}
+  input[type=checkbox]{width:18px; height:18px; margin:0; accent-color:var(--accent); cursor:pointer}
+  label:has(:disabled){opacity:.4} :disabled{cursor:not-allowed}
+  input.bad, input.bad:hover{border-color:#ff7b7b}
+  .controls{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:4px 0 10px}
+  button.link{display:inline; width:auto; margin:0; padding:0; background:none; color:var(--accent); font-size:12px; text-decoration:underline}
+  button[hidden], label[hidden]{display:none}
+  .hint{overflow-wrap:anywhere}
+  .controls button:nth-child(5){grid-column:1 / -1}
+  .soundtitle{margin-top:8px; font-size:13px; font-weight:600}
+  .controls button, button.small{margin:0; padding:7px; font-size:13px}
+</style>
+</head>
+<body>
+<aside>
+  <div id="fields"></div>
+  <button id="save">Speichern</button>
+  <button id="setdefault" class="second">Als Standard setzen</button>
+  <button id="reset" class="second">Standard wiederherstellen</button>
+  <div id="status"></div>
+  <div id="update">
+    <div id="updateinfo"></div>
+    <button id="updatebutton" class="second">Nach Updates suchen</button>
+    <div id="scripts"></div>
+  </div>
+</aside>
+<div id="stage"><iframe id="preview" src="todo-overlay.html?preview=1"></iframe><div id="zoominfo" hidden></div></div>
+<script>
+const port = new URLSearchParams(location.search).get('port') || 6968;
+// [Schlüssel, Beschriftung, Art, Standard, min, max]
+const fontList = ['Nunito','Poppins','Quicksand','Fredoka','Comfortaa','Baloo 2','Montserrat','Roboto','Oswald',
+  'Bebas Neue','Pacifico','Caveat','Press Start 2P','Segoe UI','Arial','Comic Sans MS'].map(f => [f, f]).concat([['custom','Eigene …']]);
+const fontOrSame = [['same','Wie allgemein'], ...fontList];
+const padModes = [['all','Alle Seiten gleich'], ['pairs','Paarweise'], ['sides','Jede Seite einzeln']];
+const hints = {
+  maxH: ' ',
+  iconShadowSize: 'Schatten der Punkte oder des Bildes, 0 % schaltet ihn aus. Die Farbe steht unter „Farben“.',
+  tRadius: 'Breite des Timers, unabhängig von den Listen. Ist zu wenig Platz, wird die Zeit kleiner. Stell die Timer-Quelle in OBS etwa 20 px breiter ein.',
+  btnSize: 'Das Bild der laufenden Phase ist farbig und etwas größer, das andere wird in den Farben des Timers eingefärbt. Am besten sehen Bilder mit durchsichtigem Hintergrund aus. Fehlt ein Bild, bleibt dort das Standardsymbol.',
+  tPadRight: 'Abstand zwischen dem Inhalt und dem Rand des Timers, unabhängig von den Listen.',
+  padRight: 'Abstand zwischen dem Inhalt und dem Rand dieser Liste. Für den Timer gibt es das in der Kategorie „Timer“.',
+  titleSize: 'Lass einen Titel leer, dann verschwindet er samt Punkten oder Bild und die Liste wird kleiner.',
+  footSize: 'Platzhalter für die Liste: {erledigt}, {gesamt}, {offen}, {prozent}. Für den Tag: {tagErledigt}, {tagGesamt}, {tagProzent}. Der Tag zählt auch, was mit !hide entfernt wurde. Sind beide Felder einer Zeile leer, verschwindet sie.',
+  titleFontCustom: '„Wie allgemein“ nimmt die Schriftart aus der Kategorie „Schrift“.',
+  fontCustom: 'Gilt für den Timer und für Listen ohne eigene Schriftart. Unter „Eigene …“ geht der Name einer Schrift aus Google Fonts oder einer, die auf deinem PC installiert ist.',
+  shadowSize: 'Schatten der Schrift in beiden Listen und im Timer. 0 % schaltet ihn aus.',
+  iconShadow: 'Die Farben gelten für beide Listen und den Timer.',
+  grow: 'So lange braucht der Kasten, um größer oder kleiner zu werden. In der Vorschau siehst du es an beiden Listen.'
+};
+// Diese Einstellungen hat jede Liste für sich, die Schlüssel bekommen s_ (Streamer) oder c_ (Chat) davor
+const listGroups = chat => ({
+  'Titel': [['title','Titel','text', chat ? 'Chat To-Do' : 'My List'], ['titleAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]], ['titleSize','Schriftgröße','range',15,8,40],
+    ['titleIcon','Zeichen am Titel','select','dots', [['dots','Drei Punkte'], ['image','Eigenes Bild'], ['none','Nichts']]], ['iconSize','Bildgröße','range',24,10,80],
+    ['iconPos','Position','select','left', [['left','Links vom Titel'], ['right','Rechts vom Titel'], ['both','Auf beiden Seiten']]],
+    ['iconShadowA','Schatten','range',35,0,100], ['iconShadowSize','Schattengröße','range',2,1,8]],
+  'Ladebalken': [['barPos','Position','select','bottom', [['bottom','Unter der Liste'], ['top','Unter dem Titel']]], ['footLeft','Links','text','{erledigt} of {gesamt}'], ['footRight','Rechts','text','{prozent}%'],
+    ['showDay','Tageszeile anzeigen','checkbox',false], ['dayLeft','Heute links','text','Today: {tagErledigt} of {tagGesamt}'], ['dayRight','Heute rechts','text','{tagProzent}%'], ['footSize','Schriftgröße','range',12,8,30]],
+  'Größe': [['width','Breite','range',362,250,900], ['maxH','Max. Höhe','range',600,250,1500],
+    ['radius','Eckenrundung','range',24,0,50], ['font','Schriftgröße','range',15,10,40],
+    ['padMode','Abstand zum Rand','select','sides', padModes],
+    ['padTop','Oben','range',42,0,100], ['padBottom','Unten','range',34,0,100], ['padLeft','Links','range',42,0,100], ['padRight','Rechts','range',42,0,100]],
+  'Schriftart': [['listFont','Liste','select','same',fontOrSame], ['listFontCustom','Name der Schrift','text',''],
+    ['titleFont','Titel','select','same',fontOrSame], ['titleFontCustom','Name der Schrift','text','']],
+  'Texte und Scrollen': [...(chat ? [['maxName','Max. Zeichen Name','range',14,3,40]] : []), ['maxTask','Max. Zeichen Aufgabe','range',40,5,200],
+    ['speed','Scrolltempo','range',25,5,100], ['grow','Wachstumsdauer','range',1200,0,4000]]
+});
+const lists = {s_:'Streamer-Liste', c_:'Chat-Liste'};
+const sortField = ['sort','Sortierung','select','time', [['time','Nach Zeitpunkt'], ['person','Nach Person'], ['name','Alphabetisch']]];
+// Gemeinsame Einstellungen
+const groups = {
+  'Farben': [['bg','Hintergrund','color','#ffb272'], ['title','Titel','color','#8c252a'], ['text','Aufgaben','color','#8c252a'],
+    ['name','Namen','color','#8c252a'], ['number','Nummern','color','#d06e4a'], ['bar','Balken','color','#d06e4a'],
+    ['track','Balken-Hintergrund','color','#8c252a'], ['count','Zähler','color','#d06e4a'], ['percent','Prozent','color','#8c252a'],
+    ['shadow','Schatten der Schrift','color','#000000'], ['iconShadow','Schatten am Titel','color','#000000'], ['bgA','Deckkraft','range',100,0,100]],
+  'Schrift': [['fontFamily','Allgemein','select','Nunito',fontList], ['fontCustom','Name der Schrift','text',''],
+    ['shadowA','Schatten','range',35,0,100], ['shadowSize','Schattengröße','range',2,1,8]],
+  'Timer': [['work','Arbeitsphase','time',1800], ['short','Pause','time',300],
+    ['longOn','Lange Pausen','checkbox',false], ['long','Lange Pause','time',900], ['longAfter','Arbeitsphasen bis zur langen Pause','range',5,1,10],
+    ['timerVol','Lautstärke Signalton','range',50,0,100], ['twoSounds','Zwei Signaltöne','checkbox',false], ['timerFont','Schriftgröße Zeit','range',44,20,60],
+    ['btnMode','Symbole','select','default', [['default','Standard'], ['image','Eigene Bilder']]], ['btnSize','Bildgröße','range',38,16,100],
+    ['tWidth','Breite','range',362,250,1200], ['tRadius','Eckenrundung','range',24,0,50],
+    ['tPadMode','Abstand zum Rand','select','sides',padModes],
+    ['tPadTop','Oben','range',34,0,100], ['tPadBottom','Unten','range',32,0,100], ['tPadLeft','Links','range',42,0,100], ['tPadRight','Rechts','range',42,0,100]]
+};
+const units = {width:'px', maxH:'px', font:'px', tWidth:'px', tRadius:'px', bgA:'%', radius:'px', speed:'px/s', grow:'ms', timerVol:'%', timerFont:'px', shadowA:'%', shadowSize:'px', titleSize:'px', iconSize:'px', iconShadowA:'%', iconShadowSize:'px', padTop:'px', padBottom:'px', padLeft:'px', padRight:'px', btnSize:'px', tPadTop:'px', tPadBottom:'px', tPadLeft:'px', tPadRight:'px', footSize:'px'};
+const base = key => key.replace(/^[sc]_/, ''); // Schlüssel ohne die Liste davor
+const timerKeys = ['work','short','long','longOn','longAfter']; // verwaltet die Action „Todo Timer“, nicht der Stil
+
+// Zeiten: 30 = Minuten, 25:30, 1:30:00 oder 1h 5m 10s (dieselben Regeln wie in TodoTimer.cs). 0 = ungültig
+function readTime(text){
+  text = text.trim().toLowerCase();
+  let h = 0, m = 0, s = 0;
+  const words = text.match(/^(?:(\d{1,5})\s*(?:h|std|stunden?))?\s*(?:(\d{1,5})\s*(?:m|min|minuten?))?\s*(?:(\d{1,5})\s*(?:s|sek|sekunden?))?$/);
+  if (/^\d{1,5}$/.test(text)) m = +text;
+  else if (/^\d{1,5}(:[0-5]?\d){1,2}$/.test(text)) [s, m, h = 0] = text.split(':').map(Number).reverse();
+  else if (words) [h, m, s] = words.slice(1).map(v => Number(v || 0));
+  const sum = h * 3600 + m * 60 + s;
+  return sum > 86400 ? 0 : sum;
+}
+const showTime = t => [[Math.floor(t / 3600), 'h'], [Math.floor(t / 60) % 60, 'min'], [t % 60, 's']].filter(p => p[0]).map(p => p.join(' ')).join(' ');
+const inputs = {}, defaults = {};
+
+// Signaltöne: je Platz Dateiauswahl, Test und Anzeige, welcher Ton aktiv ist
+const sounds = [
+  {slot:1, path:'sound', nameKey:'soundName', remove:'tonloeschen'},
+  {slot:2, path:'sound2', nameKey:'soundName2', remove:'tonloeschen2'}
+];
+// Bilder: eins am Titel, zwei statt der Symbole im Timer
+function imageUpload(command, path, label, heading){
+  const t = {command, path, label, nameKey: path + 'Name', types:/\.(png|jpe?g|gif|webp)$/i, typeText:'PNG-, JPG-, GIF- oder WebP-Datei'};
+  t.file = document.createElement('input');
+  t.file.type = 'file'; t.file.accept = '.png,.jpg,.jpeg,.gif,.webp'; t.file.onchange = () => upload(t);
+  t.box = document.createElement('div');
+  if (heading){
+    const h = document.createElement('div'); h.className = 'soundtitle'; h.textContent = heading;
+    t.box.append(h);
+  }
+  const info = document.createElement('p'); info.className = 'hint';
+  t.name = document.createElement('span'); t.name.textContent = 'Noch kein Bild';
+  t.reset = document.createElement('button'); t.reset.className = 'link'; t.reset.textContent = 'Bild entfernen'; t.reset.hidden = true;
+  t.reset.onclick = () => sendTimer(command + 'loeschen');
+  info.append(t.name, ' ', t.reset);
+  const b = document.createElement('button'); b.className = 'second small'; b.textContent = 'Bild hochladen'; b.onclick = () => t.file.click();
+  t.box.append(info, b);
+  return t;
+}
+const titleImages = {s_: imageUpload('bild', 'image', 'Das Bild'), c_: imageUpload('bildchat', 'imageChat', 'Das Bild der Chat-Liste')};
+const phaseImages = [imageUpload('bildarbeit', 'imageWork', 'Das Bild für die Arbeitsphase', 'Bild für die Arbeitsphase'),
+  imageUpload('bildpause', 'imagePause', 'Das Bild für die Pause', 'Bild für die Pause')];
+const images = [titleImages.s_, titleImages.c_, ...phaseImages];
+for (const s of sounds){
+  Object.assign(s, {command:'ton', label:'Der Signalton', types:/\.(mp3|wav|ogg)$/i, typeText:'MP3-, WAV- oder OGG-Datei'});
+  s.file = document.createElement('input');
+  s.file.type = 'file'; s.file.accept = '.mp3,.wav,.ogg'; s.file.onchange = () => upload(s);
+  s.box = document.createElement('div');
+  s.title = document.createElement('div'); s.title.className = 'soundtitle';
+  const info = document.createElement('p'); info.className = 'hint';
+  s.name = document.createElement('span'); s.name.textContent = 'Ton: Standard';
+  s.reset = document.createElement('button'); s.reset.className = 'link'; s.reset.textContent = 'Standardton verwenden'; s.reset.hidden = true;
+  s.reset.onclick = () => sendTimer(s.remove);
+  info.append(s.name, ' ', s.reset);
+  const row = document.createElement('div'); row.className = 'controls';
+  for (const [text, action] of [['Eigenen Ton hochladen', () => s.file.click()], ['Ton testen', () => signal(Number(inputs.timerVol.value), s.slot === 2)]]){
+    const b = document.createElement('button'); b.className = 'second'; b.textContent = text; b.onclick = action;
+    row.append(b);
+  }
+  s.box.append(s.title, info, row);
+}
+const fields = document.getElementById('fields'), frame = document.getElementById('preview'), status = document.getElementById('status');
+
+function makeSection(title, parent = fields, id = title){
+  // Einklappbare Kategorie; der Browser merkt sich, was offen war
+  const section = document.createElement('details');
+  const head = document.createElement('summary'); head.textContent = title;
+  section.append(head); parent.append(section);
+  try { section.open = localStorage.getItem('todo-editor-' + id) === '1'; } catch {}
+  section.ontoggle = () => { try { localStorage.setItem('todo-editor-' + id, section.open ? '1' : '0'); } catch {} };
+  return section;
+}
+
+function addFields(section, list, prefix = ''){
+  for (const [name, label, type, def, min, max] of list){
+    const key = prefix + name;
+    const l = document.createElement('label'); l.textContent = label;
+    const i = document.createElement(type === 'select' ? 'select' : 'input');
+    if (type === 'select') i.append(...min.map(([value, text]) => new Option(text, value))); // min = Auswahlliste
+    else { i.type = type === 'time' ? 'text' : type; if (min !== undefined){ i.min = min; i.max = max; } }
+    defaults[key] = def;
+    if (type === 'checkbox') i.checked = def;
+    else i.value = def;
+    i.oninput = update;
+    if (type === 'time'){
+      i.seconds = def; i.value = showTime(def);
+      i.oninput = () => {
+        const t = readTime(i.value);
+        i.classList.toggle('bad', !t);
+        if (t){ i.seconds = t; update(); }
+      };
+      i.onchange = () => { i.value = showTime(i.seconds); i.classList.remove('bad'); }; // Ungültiges wird zurückgesetzt
+    }
+    if (type === 'color'){
+      const hex = document.createElement('input'); hex.className = 'hex'; hex.value = def; hex.maxLength = 7;
+      hex.setAttribute('aria-label', label + ' als Hex-Code');
+      // Akzeptiert #abc, #aabbcc, auch ohne #
+      hex.oninput = () => {
+        let v = hex.value.trim().replace(/^#/, '');
+        if (/^[0-9a-f]{3}$/i.test(v)) v = v.replace(/./g, '$&$&');
+        if (/^[0-9a-f]{6}$/i.test(v)){ i.value = '#' + v.toLowerCase(); update(); }
+      };
+      hex.onchange = () => hex.value = i.value;
+      i.addEventListener('input', () => hex.value = i.value);
+      i.hexField = hex;
+      const pair = document.createElement('span'); pair.className = 'pair'; pair.append(i, hex);
+      l.append(pair);
+    } else if (type === 'range'){
+      // Zahlenfeld neben dem Regler. Die Einheit steht im Feld und verschwindet, solange man tippt
+      const num = document.createElement('input');
+      num.type = 'text'; num.inputMode = 'numeric'; num.className = 'num';
+      num.setAttribute('aria-label', label + ' als Zahl');
+      const typed = () => !/\d/.test(num.value) ? NaN : Number(num.value.replace(',', '.').replace(/[^\d.-]/g, ''));
+      num.onfocus = () => { num.value = i.value; num.select(); };
+      num.oninput = () => {
+        const v = typed();
+        if (v >= min && v <= max){ i.value = v; update(); }
+      };
+      num.onblur = () => { // zu große oder kleine Werte landen auf der Grenze, Ungültiges wird zurückgesetzt
+        if (!Number.isNaN(typed())) i.value = typed();
+        num.value = withUnit(key); update();
+      };
+      num.onkeydown = e => {
+        if (e.key === 'Enter') num.blur();
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown'){ // mit Umschalt in Zehnerschritten
+          e.preventDefault();
+          i.value = Number(i.value) + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
+          num.value = i.value; update();
+        }
+      };
+      const pair = document.createElement('span'); pair.className = 'pair'; pair.append(i, num);
+      i.numberField = num;
+      l.append(pair);
+    } else l.append(i);
+    section.append(l); inputs[key] = i;
+    if (name === 'btnMode') section.append(...phaseImages.map(i => i.box));
+    if (name === 'titleIcon') section.append(titleImages[prefix].box);
+    if (name === 'twoSounds') section.append(...sounds.map(s => s.box));
+    if (hints[name]){
+      const hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = hints[name];
+      section.append(hint);
+      i.hint = hint;
+    }
+    if (name === 'short'){
+      const hint = document.createElement('p'); hint.className = 'hint';
+      hint.textContent = 'Eine Zahl allein sind Minuten. Auch möglich: 25:30, 1:30:00 oder 1h 5m 10s.';
+      section.append(hint);
+    }
+  }
+}
+for (const [prefix, name] of Object.entries(lists)){
+  const section = makeSection(name), other = prefix === 's_' ? 'c_' : 's_';
+  if (prefix === 'c_') addFields(section, [sortField]);
+  for (const [title, list] of Object.entries(listGroups(prefix === 'c_'))) addFields(makeSection(title, section, name + '/' + title), list, prefix);
+  // Alles bis auf den Titeltext von der anderen Liste übernehmen
+  const copy = document.createElement('button'); copy.className = 'second small'; copy.textContent = 'Aussehen der ' + lists[other] + ' übernehmen';
+  copy.onclick = () => {
+    const from = current();
+    fill(Object.fromEntries(Object.keys(from).filter(k => k.startsWith(other) && k !== other + 'title').map(k => [prefix + base(k), from[k]])));
+    status.textContent = 'Zum Übernehmen noch speichern.';
+  };
+  section.append(copy);
+}
+for (const [title, list] of Object.entries(groups)) addFields(makeSection(title), list);
+
+// Kategorie „Befehle“: [Schlüssel, Beschriftung, wer darf ohne Einstellung] - gespeichert in data\befehle.ini
+const commands = [['task','!task','alle'], ['done','!done','alle'], ['del','!del','alle'], ['hide','!hide','alle'], ['reset','!clear','mod'],
+  ['timerplay','!timerplay','mod'], ['timerpause','!timerpause','mod'], ['timerskip','!timerskip','mod'], ['timerlang','!timerlang','mod'], ['timerreset','!timerreset','mod'], ['timer','!timer (Zeiten)','mod']];
+const roles = [['alle','Alle'], ['mod','Moderator'], ['vip','VIP'], ['abo','Abonnent'], ['streamer','Streamer']];
+const commandInputs = {};
+{
+  const section = makeSection('Befehle');
+  const hint = document.createElement('p'); hint.className = 'hint';
+  hint.textContent = 'Wer darf welchen Befehl nutzen? Der Streamer darf immer alles. Fehler und Hinweise schickt der Bot auch ohne „Bot bestätigt im Chat“.';
+  section.append(hint);
+  const check = (parent, text, className) => {
+    const l = document.createElement('label'), box = document.createElement('input');
+    l.className = className; box.type = 'checkbox'; box.onchange = lockRoles;
+    l.append(box, text); parent.append(l);
+    return box;
+  };
+  for (const [key, label, def] of commands){
+    const set = document.createElement('fieldset'), legend = document.createElement('legend');
+    legend.textContent = label; set.append(legend); section.append(set);
+    const c = commandInputs[key] = {roles:{}};
+    for (const [role, text] of roles) c.roles[role] = check(set, text, 'chip');
+    c.reply = check(set, 'Bot bestätigt im Chat', 'reply');
+    fillCommands({[key]: def, ['antwort.' + key]: 'aus'});
+  }
+}
+// „Alle“ schließt die anderen Rollen ein, der Streamer ist immer dabei
+function lockRoles(){
+  for (const {roles: r} of Object.values(commandInputs)){
+    for (const role of ['mod','vip','abo']) if (r[role]) r[role].disabled = r.alle.checked;
+    if (r.streamer) r.streamer.checked = r.streamer.disabled = true;
+  }
+}
+function fillCommands(values){
+  for (const [key, c] of Object.entries(commandInputs)){
+    if (values[key] !== undefined){
+      const allowed = values[key].split(',');
+      for (const [role, box] of Object.entries(c.roles)) box.checked = allowed.includes(role);
+    }
+    if (values['antwort.' + key] !== undefined) c.reply.checked = values['antwort.' + key] === 'an';
+  }
+  lockRoles();
+}
+const currentCommands = () => Object.fromEntries(Object.entries(commandInputs).flatMap(([key, c]) => [
+  [key, c.roles.alle.checked ? 'alle' : Object.keys(c.roles).filter(role => c.roles[role].checked).join(',')],
+  ['antwort.' + key, c.reply.checked ? 'an' : 'aus']]));
+
+// Bedienung ganz oben in der Kategorie „Timer“
+const controls = document.createElement('div'); controls.className = 'controls';
+for (const [text, command] of [['Start','start'], ['Anhalten','stop'], ['Phase überspringen','skip'], ['Zurücksetzen','reset'], ['Zur langen Pause wechseln','langepause']]){
+  const b = document.createElement('button'); b.className = 'second'; b.textContent = text;
+  b.onclick = () => sendTimer(command);
+  controls.append(b);
+}
+const waitHint = document.createElement('p'); waitHint.className = 'hint';
+waitHint.textContent = 'Am Ende einer Phase kommt der Signalton. Die nächste startet erst mit „Start“ oder !timerplay.';
+inputs.work.closest('label').before(controls, waitHint);
+
+const current = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) =>
+  [k, i.seconds ? i.seconds : i.type === 'checkbox' ? i.checked : i.type === 'range' ? Math.min(Number(i.max), Math.max(Number(i.min), Number(i.value))) : i.value]));
+const withUnit = key => inputs[key].value + (units[base(key)] ? ' ' + units[base(key)] : '');
+function showValues(){
+  for (const [key, i] of Object.entries(inputs)) if (i.numberField){
+    i.numberField.disabled = i.disabled;
+    if (document.activeElement !== i.numberField) i.numberField.value = withUnit(key); // beim Tippen nicht dazwischenfunken
+    i.style.setProperty('--p', (i.value - i.min) / (i.max - i.min) * 100 + '%');
+  }
+}
+const pick = (o, wanted) => Object.fromEntries(Object.entries(o).filter(([k]) => timerKeys.includes(k) === wanted));
+// Abstand: gespeichert werden immer vier Werte. Gekoppelte Seiten übernehmen den Wert des sichtbaren Reglers
+function linkPadding(prefix){ // 's_pad' und 'c_pad' = Listen, 'tPad' = Timer
+  const i = side => inputs[prefix + side], mode = i('Mode').value;
+  if (mode === 'all') i('Left').value = i('Top').value;
+  if (mode !== 'sides'){ i('Bottom').value = i('Top').value; i('Right').value = i('Left').value; }
+  const show = (side, text, visible) => {
+    const label = i(side).closest('label');
+    label.firstChild.data = text; label.hidden = !visible;
+  };
+  show('Top', {all:'Alle Seiten', pairs:'Oben und unten', sides:'Oben'}[mode], true);
+  show('Bottom', 'Unten', mode === 'sides');
+  show('Left', mode === 'pairs' ? 'Links und rechts' : 'Links', mode !== 'all');
+  show('Right', 'Rechts', mode === 'sides');
+}
+// Beide Listen und der Timer müssen in voller Breite in die Vorschau passen
+function fitPreview(c = current()){
+  const stage = document.getElementById('stage'), info = document.getElementById('zoominfo');
+  const needed = Math.max(c.s_width + c.c_width + 33, c.tWidth + 16); // 8 px Rand außen, 17 px zwischen den Listen
+  const scale = Math.min(1, stage.clientWidth / needed);
+  frame.style.width = stage.clientWidth / scale + 'px';
+  frame.style.height = stage.clientHeight / scale + 'px';
+  frame.style.transform = scale < 1 ? `scale(${scale})` : '';
+  info.hidden = scale === 1;
+  info.textContent = 'Vorschau auf ' + Math.round(scale * 100) + ' % verkleinert';
+}
+new ResizeObserver(() => fitPreview()).observe(document.getElementById('stage'));
+function update(){
+  linkPadding('s_pad');
+  linkPadding('c_pad');
+  linkPadding('tPad');
+  inputs.longAfter.disabled = !inputs.longOn.checked; // die Dauer gilt auch für die von Hand gewählte lange Pause
+  showValues();
+  const pictures = inputs.btnMode.value === 'image';
+  for (const i of phaseImages) i.box.hidden = !pictures;
+  inputs.btnSize.closest('label').hidden = inputs.btnSize.hint.hidden = !pictures;
+  const row = (key, visible) => { inputs[key].closest('label').hidden = !visible; if (inputs[key].hint) inputs[key].hint.hidden = !visible; };
+  const fontName = (key, custom) => inputs[custom].closest('label').hidden = inputs[key].value !== 'custom';
+  fontName('fontFamily', 'fontCustom');
+  for (const p of Object.keys(lists)){
+    inputs[p + 'dayLeft'].disabled = inputs[p + 'dayRight'].disabled = !inputs[p + 'showDay'].checked;
+    const icon = inputs[p + 'titleIcon'].value;
+    for (const key of ['iconPos','iconShadowA','iconShadowSize']) row(p + key, icon !== 'none');
+    row(p + 'iconSize', icon === 'image');
+    titleImages[p].box.hidden = icon !== 'image';
+    fontName(p + 'listFont', p + 'listFontCustom');
+    fontName(p + 'titleFont', p + 'titleFontCustom');
+  }
+  const two = inputs.twoSounds.checked;
+  sounds[0].title.textContent = two ? 'Ende der Arbeitsphase' : 'Ende jeder Phase';
+  sounds[1].title.textContent = 'Ende der Pause';
+  sounds[1].box.hidden = !two;
+  const c = current();
+  for (const p of Object.keys(lists)) // Quelle in OBS: Liste plus Platz am Rand
+    inputs[p + 'maxH'].hint.textContent = `Browserquelle in OBS: mindestens ${c[p + 'width'] + 20} × ${c[p + 'maxH'] + 20}. Ist sie schmaler, wird die Liste zusammengedrückt.`;
+  fitPreview(c);
+  frame.contentWindow.postMessage({style: pick(c, false), demoTimer: pick(c, true)}, '*');
+}
+// Einstellungen von früher ergänzen, damit alles aussieht wie vorher
+function upgrade(s){
+  s = {...s};
+  if (s.titleAlign && !s.iconPos) s.iconPos = {center:'both', right:'right'}[s.titleAlign] || 'left';
+  for (const [to, from] of [['iconShadowA','shadowA'], ['iconShadowSize','shadowSize'], ['iconShadow','shadow']])
+    if (s[to] === undefined && s[from] !== undefined) s[to] = s[from];
+  if (s.titleDots === false && !s.titleIcon) s.titleIcon = 'none';
+  for (const [to, from] of [['tWidth','width'], ['tRadius','radius']]) // früher war der Timer wie die Listen
+    if (s[to] === undefined && s[from] !== undefined) s[to] = s[from];
+  // Früher galten die meisten Einstellungen für beide Listen
+  const names = {s_:{title:'titleStreamer', listFont:'fontStreamer', listFontCustom:'fontStreamerCustom'}, c_:{title:'titleChat', listFont:'fontChat', listFontCustom:'fontChatCustom'}};
+  for (const key of Object.keys(inputs)) if (/^[sc]_/.test(key) && s[key] === undefined){
+    const from = {...names[key.slice(0, 2)], titleFont:'fontTitle', titleFontCustom:'fontTitleCustom'}[base(key)] || base(key);
+    if (s[from] !== undefined) s[key] = s[from];
+  }
+  return s;
+}
+function fill(s){
+  for (const k in inputs) if (s[k] !== undefined){
+    const i = inputs[k];
+    if (i.seconds){ i.seconds = s[k]; i.value = showTime(s[k]); i.classList.remove('bad'); }
+    else if (i.type === 'checkbox') i.checked = s[k];
+    else i.value = s[k];
+    if (i.hexField) i.hexField.value = i.value;
+  }
+  update();
+}
+frame.onload = () => { update(); if (timerState) frame.contentWindow.postMessage({realTimer: timerState}, '*'); };
+
+// Signalton: eigene Datei oder drei kurze Glockentöne (dieselben Funktionen stehen im Overlay)
+let player = null;
+function signal(volume, breakEnd){ // breakEnd = eigener Ton für das Ende der Pause
+  if (!(volume > 0)) return;
+  player?.pause();
+  const path = timerState?.[breakEnd ? 'sound2' : 'sound'];
+  if (!path) return chime(volume, breakEnd);
+  // C:\data\ton.mp3 -> file:///C:/data/ton.mp3
+  player = new Audio('file:///' + path.split(/[\\/]/).filter(Boolean).map((p, i) => i ? encodeURIComponent(p) : p).join('/'));
+  player.volume = volume / 100;
+  player.play().catch(e => { if (e.name !== 'AbortError') chime(volume, breakEnd); }); // Datei fehlt oder ist kaputt
+}
+let audio;
+function chime(volume, breakEnd){
+  audio ??= new AudioContext();
+  audio.resume();
+  (breakEnd ? [1047, 784, 659] : [659, 784, 1047]).forEach((f, i) => {
+    const start = audio.currentTime + .05 + i * .22, tone = audio.createOscillator(), gain = audio.createGain();
+    tone.frequency.value = f;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume / 100 * .6, start + .015);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + .9);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(start); tone.stop(start + 1);
+  });
+}
+
+let timerState = null; // letzter Stand aus Streamer.bot
+// Ton oder Bild in Teilen an Streamer.bot schicken. Das Script speichert ihn als Datei im Ordner data
+let uploadTimeout = 0;
+const uploads = [...sounds, ...images];
+async function upload(target){
+  const file = target.file.files[0];
+  target.file.value = ''; // dieselbe Datei darf noch einmal gewählt werden
+  if (!file) return;
+  if (!target.types.test(file.name)) return status.textContent = `Bitte eine ${target.typeText} wählen.`;
+  if (file.size > 3 * 1024 * 1024) return status.textContent = 'Die Datei ist zu groß. Höchstens 3 MB sind möglich.';
+  if (!file.size) return status.textContent = 'Die Datei ist leer.';
+  if (ws.readyState !== WebSocket.OPEN) return status.textContent = 'Keine Verbindung zu Streamer.bot.';
+  const base64 = await new Promise((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result.split(',')[1]); reader.onerror = fail;
+    reader.readAsDataURL(file);
+  });
+  const parts = base64.match(/.{1,48000}/g), id = String(Date.now());
+  status.textContent = target.label + ' wird hochgeladen …';
+  parts.forEach((part, n) => ws.send(JSON.stringify({request:'DoAction', id:'timer', action:{name:'Todo Timer'},
+    args:{timerBefehl:target.command, tonPlatz:String(target.slot || ''), tonId:id, tonName:file.name, tonNummer:String(n), tonAnzahl:String(parts.length), tonDaten:part}})));
+  clearTimeout(uploadTimeout);
+  uploadTimeout = setTimeout(() => {
+    uploadTimeout = 0;
+    status.textContent = target.label + ' kam nicht an. Ist der neue Code aus TodoTimer.cs in der Action „Todo Timer“?';
+  }, 20000);
+}
+
+function sendTimer(command, values){
+  if (ws.readyState !== WebSocket.OPEN) return;
+  const args = {timerBefehl: command};
+  if (values) args.timerWerte = JSON.stringify(values);
+  ws.send(JSON.stringify({request:'DoAction', id:'timer', action:{name:'Todo Timer'}, args}));
+}
+function receiveTimer(t){
+  // Nur übernehmen, was sich geändert hat (z. B. per !timer), sonst gingen ungespeicherte Änderungen verloren
+  fill(Object.fromEntries(timerKeys.filter(k => !timerState || timerState[k] !== t[k]).map(k => [k, t[k]])));
+  const known = timerState?.befehle || {};
+  fillCommands(Object.fromEntries(Object.entries(t.befehle || {}).filter(([k, v]) => known[k] !== v)));
+  const arrived = uploadTimeout && uploads.find(s => t[s.path] && t[s.path] !== timerState?.[s.path]);
+  if (arrived){
+    clearTimeout(uploadTimeout); uploadTimeout = 0;
+    status.textContent = arrived.label + ' ist gespeichert.';
+  }
+  for (const s of sounds){
+    s.name.textContent = 'Ton: ' + (t[s.nameKey] || 'Standard');
+    s.reset.hidden = !t[s.path];
+  }
+  for (const i of images){
+    i.name.textContent = t[i.nameKey] ? 'Bild: ' + t[i.nameKey] : i === titleImages.c_ && t.image ? 'Wie bei der Streamer-Liste' : 'Noch kein Bild';
+    i.reset.hidden = !t[i.path];
+  }
+  timerState = t;
+  frame.contentWindow.postMessage({realTimer: t}, '*');
+}
+
+let ws, pending = '', loaded = false, standard = null; // standard = selbst festgelegte Werte
+function connect(){
+  ws = new WebSocket(`ws://127.0.0.1:${port}/`);
+  ws.onopen = () => {
+    status.textContent = 'Mit Streamer.bot verbunden.';
+    ws.send(JSON.stringify({request:'Subscribe', id:'sub', events:{General:['Custom']}}));
+    ws.send(JSON.stringify({request:'DoAction', id:'start', action:{name:'Todo Overlay Start'}}));
+    sendTimer('status');
+  };
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.id === 'save' && msg.status !== 'ok') status.textContent = 'Fehler: Gibt es die Action „Todo Stil speichern“?';
+    if (msg.id === 'timer' && msg.status !== 'ok') status.textContent += ' Der Timer geht noch nicht: Die Action „Todo Timer“ fehlt.';
+    if (msg.id === 'update' && msg.status !== 'ok') updateFailed('Die Action „Todo Update“ fehlt in Streamer.bot.');
+    if (msg.event?.type === 'Custom' && msg.data?.event === 'todo-update'){
+      if (msg.data.ok){ setOpenScripts([...openScripts(), ...neededScripts]); return location.reload(); }
+      updateFailed(msg.data.fehler);
+    }
+    if (msg.event?.type === 'Custom' && msg.data?.event === 'todo-timer') receiveTimer(msg.data);
+    if (msg.event?.type === 'Custom' && msg.data?.event === 'todo-style'){
+      if (pending){ status.textContent = pending; pending = ''; }
+      else if (!loaded){ // nur beim ersten Mal, sonst gingen ungespeicherte Änderungen verloren
+        loaded = true;
+        standard = msg.data.style.standard || null;
+        fill(upgrade(pick(msg.data.style, false)));
+      }
+    }
+  };
+  ws.onclose = () => { status.textContent = 'Keine Verbindung zu Streamer.bot.'; setTimeout(connect, 3000); };
+}
+function save(message){
+  if (ws.readyState !== WebSocket.OPEN) return;
+  pending = message; status.textContent = 'Speichere …';
+  ws.send(JSON.stringify({request:'DoAction', id:'save', action:{name:'Todo Stil speichern'}, args:{overlayStyle: JSON.stringify({...pick(current(), false), standard})}}));
+  sendTimer('einstellen', {...pick(current(), true), befehle: currentCommands()});
+}
+document.getElementById('save').onclick = () => save('Gespeichert.');
+document.getElementById('setdefault').onclick = () => {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  standard = current();
+  save('Als Standard gespeichert.');
+};
+document.getElementById('reset').onclick = () => { fill({...defaults, ...upgrade(standard || {})}); status.textContent = 'Zum Übernehmen noch speichern.'; };
+
+// ===== Updates von GitHub =====
+// Der Editor vergleicht nur die Version. Heruntergeladen und ersetzt wird von der Action „Todo Update“
+const repo = 'https://raw.githubusercontent.com/LunerDeko/To-Do-Overlay/main/';
+const version = document.querySelector('meta[name=todo-version]').content;
+const updateInfo = document.getElementById('updateinfo'), updateButton = document.getElementById('updatebutton');
+let updateTimeout = 0, neededScripts = [];
+function newer(a, b){ // ist a neuer als b?
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+function line(text, cls = ''){ const d = document.createElement('div'); d.textContent = text; d.className = cls; return d; }
+async function checkUpdate(){
+  updateButton.disabled = true;
+  updateInfo.replaceChildren(line('Version ' + version + ' – suche nach Updates …'));
+  let info = null;
+  try {
+    const r = await fetch(repo + 'version.json?t=' + Date.now(), {cache:'no-store'});
+    if (r.ok) info = await r.json();
+  } catch {}
+  updateButton.disabled = false;
+  updateButton.textContent = 'Nach Updates suchen';
+  updateButton.onclick = checkUpdate;
+  showScripts(info?.scripts || []);
+  if (!info?.version) return updateInfo.replaceChildren(line('Version ' + version + ' – Updates konnten nicht geprüft werden.'));
+  if (!newer(info.version, version)) return updateInfo.replaceChildren(line('Version ' + version + ' ist aktuell.'));
+
+  // Alles zeigen, was seit der eigenen Version dazukam
+  const steps = (info.verlauf || []).filter(s => newer(s.version, version));
+  const news = document.createElement('ul');
+  for (const text of steps.flatMap(s => s.neu || [])){ const li = document.createElement('li'); li.textContent = text; news.append(li); }
+  const scripts = neededScripts = [...new Set(steps.flatMap(s => s.scripts || []))];
+  updateInfo.replaceChildren(line('Version ' + info.version + ' ist da', 'new'), line('Du hast Version ' + version + '.'), news);
+  if (scripts.length) updateInfo.append(line('Danach in Streamer.bot ersetzen: ' + scripts.join(', '), 'warn'));
+  updateInfo.append(line('Speichere vorher deine Änderungen, der Editor lädt danach neu.'));
+  updateButton.textContent = 'Update installieren';
+  updateButton.onclick = installUpdate;
+}
+// ===== C#-Scripts: Streamer.bot kann sie nur von Hand ersetzen, der Editor liefert den Code dafür =====
+function openScripts(){ try { return JSON.parse(localStorage.getItem('todo-scripts-offen')) || []; } catch { return []; } }
+function setOpenScripts(names){ try { localStorage.setItem('todo-scripts-offen', JSON.stringify([...new Set(names)])); } catch {} }
+function showScripts(list){
+  const box = document.getElementById('scripts');
+  if (!list.length) return box.replaceChildren();
+  const row = (s, open) => {
+    const text = document.createElement('div'), name = document.createElement('b');
+    name.textContent = 'Action „' + s.action + '“';
+    text.append(name, s.ausloeser ? 'Auslöser: ' + s.ausloeser : 'Kein Auslöser');
+    const acts = document.createElement('div'); acts.className = 'acts';
+    const copy = document.createElement('button'); copy.className = 'second'; copy.textContent = 'Code kopieren';
+    copy.onclick = () => copyScript(s.datei, copy);
+    acts.append(copy);
+    if (open){
+      const done = document.createElement('button'); done.className = 'second'; done.textContent = 'Erledigt';
+      done.onclick = () => { setOpenScripts(openScripts().filter(n => n !== s.datei)); showScripts(list); };
+      acts.append(done);
+    }
+    const r = document.createElement('div'); r.className = 'script'; r.append(text, acts);
+    return r;
+  };
+  const open = list.filter(s => openScripts().includes(s.datei));
+  const all = document.createElement('details'), head = document.createElement('summary');
+  head.textContent = 'Alle C#-Scripts'; all.open = !!box.querySelector('details')?.open;
+  all.append(head, line('Code kopieren, in Streamer.bot in der passenden Action den ganzen Code ersetzen und auf „Compile“ klicken. Meldet er eine fehlende Referenz, vorher „Find Refs“ anklicken.'), ...list.map(s => row(s)));
+  box.replaceChildren(...(open.length ? [line('Noch in Streamer.bot ersetzen:', 'warn'), ...open.map(s => row(s, true))] : []), all);
+}
+async function copyScript(file, button){
+  let text = 'Fehler';
+  try {
+    if (!/^\w+\.cs$/.test(file)) throw 0;
+    const r = await fetch(repo + 'scripts/' + file + '?t=' + Date.now(), {cache:'no-store'});
+    if (!r.ok) throw 0;
+    const code = await r.text();
+    try { await navigator.clipboard.writeText(code); }
+    catch { // ältere Browser
+      const area = document.createElement('textarea'); area.value = code; document.body.append(area); area.select();
+      const ok = document.execCommand('copy'); area.remove();
+      if (!ok) throw 0;
+    }
+    text = 'Kopiert ✓';
+  } catch {}
+  button.textContent = text;
+  setTimeout(() => button.textContent = 'Code kopieren', 2500);
+}
+
+function installUpdate(){
+  if (location.protocol !== 'file:') return updateFailed('Öffne den Editor dafür als Datei von deinem PC.');
+  if (ws.readyState !== WebSocket.OPEN) return updateFailed('Keine Verbindung zu Streamer.bot.');
+  // file:///C:/Stream/todo-editor.html -> C:\Stream
+  const folder = decodeURIComponent(location.pathname).replace(/^\/(?=[a-z]:)/i, '').replace(/\/[^/]*$/, '').replace(/\//g, '\\');
+  updateButton.disabled = true; updateButton.textContent = 'Wird installiert …';
+  updateTimeout = setTimeout(() => updateFailed('Streamer.bot hat nicht geantwortet. Ist „Todo Update“ kompiliert?'), 60000);
+  ws.send(JSON.stringify({request:'DoAction', id:'update', action:{name:'Todo Update'}, args:{updateOrdner: folder}}));
+}
+function updateFailed(text){
+  clearTimeout(updateTimeout);
+  updateButton.disabled = false; updateButton.textContent = 'Noch einmal versuchen';
+  updateInfo.querySelector('.error')?.remove();
+  const error = line('Update nicht installiert: ' + text, 'warn'); error.classList.add('error');
+  updateInfo.append(error);
+}
+
+showValues();
+connect();
+checkUpdate();
+</script>
+</body>
+</html>
