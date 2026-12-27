@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.1">
+<meta name="todo-version" content="1.4.2">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -67,10 +67,15 @@
   .dots{display:flex;justify-content:space-between;margin-top:12px;padding:0 2px}
   .dots i{width:var(--dot,7px);height:var(--dot,7px);border-radius:50%;background:var(--number);transition:background .6s}
   .dots i.on{background:var(--title)}
+  .dots.square i{border-radius:0}
+  .dots.diamond i{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+  .dots.heart i{border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21.6 2.8 12.7a6 6 0 0 1 0-8.6 6.2 6.2 0 0 1 8.7 0l.5.5.5-.5a6.2 6.2 0 0 1 8.7 0 6 6 0 0 1 0 8.6z'/%3E%3C/svg%3E") center/contain no-repeat}
+  .dots.star i{border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l3.4 7.1 7.8 1-5.7 5.4 1.4 7.7L12 18.5l-6.9 3.7 1.4-7.7L.8 9.1l7.8-1z'/%3E%3C/svg%3E") center/contain no-repeat}
+  .dots.line{gap:4px} .dots.line i{flex:1;width:auto;border-radius:99px}
   .btns{display:flex;gap:10px;flex:none}
-  .btn{width:38px;height:34px;border-radius:11px;border:3px solid var(--title);background:var(--number);color:var(--title);
-       display:grid;place-items:center;opacity:.4;transition:all .4s}
-  .btn svg{width:16px;height:16px;fill:currentColor}
+  .btn{--b:var(--btnSize,38px);width:var(--b);height:calc(var(--b) * 34 / 38);border-radius:calc(var(--b) * 11 / 38);border:calc(var(--b) * 3 / 38) solid var(--title);background:var(--number);color:var(--title);
+       display:grid;place-items:center;opacity:.4;transition:opacity .4s,transform .4s,background-color .4s,color .4s,box-shadow .4s} /* nicht die Größe, sonst misst fitTimer falsch */
+  .btn svg{width:calc(var(--b) * 16 / 38);height:calc(var(--b) * 16 / 38);fill:currentColor}
   .btn.on{opacity:1;transform:scale(1.18);background:var(--title);color:var(--bg);box-shadow:0 3px 8px #0005}
   /* Eigene Bilder statt der Symbole: hervorgehoben in echten Farben, sonst in den Farben des Timers */
   .btns{align-items:center}
@@ -412,6 +417,8 @@ function drawButtons(){
   const row = c => { const d = number[c] * .45 + bg[c] * .55 - dark[c]; return `${.2126 * d} ${.7152 * d} ${.0722 * d} 0 ${dark[c]}`; };
   document.getElementById('tintMatrix').setAttribute('values', [row(0), row(1), row(2), '0 0 0 1 0'].join(' '));
 
+  // Große Knöpfe brauchen mehr Abstand, weil der hervorgehobene etwas wächst
+  timerEl.querySelector('.btns').style.gap = style.btnMode === 'image' ? '' : Math.max(10, Number(style.btnSize ?? 38) * .2) + 'px';
   for (const kind of ['play', 'pause']){
     const el = timerEl.querySelector('.' + kind), path = style.btnMode === 'image' ? phaseImages[kind] : '';
     if ((el.dataset.path || '') === path) continue;
@@ -463,12 +470,21 @@ function drawTimer(){
   if (!sameLength) fitTimer();
   if (dots.childElementCount !== count){
     dots.replaceChildren(...Array.from({length:count}, () => document.createElement('i')));
-    dots.style.setProperty('--dot', Math.min(7, 90 / count) + 'px');
+    fitDots();
   }
   [...dots.children].forEach((d, i) => d.classList.toggle('on', i < timer.index + (over ? 1 : 0)));
   // Angehalten: kein Symbol steht hervor. Beim Überziehen bleibt es das der alten Phase
   timerEl.querySelector('.play').classList.toggle('on', active && work);
   timerEl.querySelector('.pause').classList.toggle('on', active && !work);
+}
+
+// Punkte unter der Zeit: Form, Größe, und nie breiter als die Zeit
+function fitDots(){
+  const dots = timerEl.querySelector('.dots'), shape = style.dotShape || 'round', count = roundLength(timer);
+  dots.style.display = style.showDots === false ? 'none' : '';
+  dots.className = 'dots ' + shape;
+  const size = Number(style.dotSize ?? 7), room = timerEl.querySelector('.time').offsetWidth / count * .85;
+  dots.style.setProperty('--dot', (shape === 'line' ? size : Math.min(size, room)) + 'px'); // beim Strich ist es nur die Dicke
 }
 
 // Wo steht die Zeit, und wo stehen die Symbole im Verhältnis dazu?
@@ -501,6 +517,7 @@ function fitTimer(){
   const box = getComputedStyle(timerEl);
   const room = timerEl.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - (stacked ? 0 : timerEl.querySelector('.btns').offsetWidth + Number(style.tGap ?? 20));
   if (time.offsetWidth > room) time.style.fontSize = Math.max(12, style.timerFont * room / time.offsetWidth) + 'px';
+  fitDots();
 }
 
 // Signalton: eigene Datei oder drei kurze Glockentöne (dieselben Funktionen stehen im Editor)

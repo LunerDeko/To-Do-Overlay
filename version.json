@@ -1,6 +1,14 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "verlauf": [
+    {
+      "version": "1.4.2",
+      "neu": [
+        "Timer: Punkte ausschaltbar, Form (Rund, Eckig, Raute, Herz, Stern, Striche) und Größe einstellbar",
+        "Timer: Die Knopfgröße gilt jetzt auch für die normalen Knöpfe"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.4.1",
       "neu": [

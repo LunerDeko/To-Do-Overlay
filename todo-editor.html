@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.1">
+<meta name="todo-version" content="1.4.2">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -114,6 +114,7 @@ const fontList = ['Nunito','Poppins','Quicksand','Fredoka','Comfortaa','Baloo 2'
 const fontOrSame = [['same','Wie allgemein'], ...fontList];
 const padModes = [['all','Alle Seiten gleich'], ['pairs','Paarweise'], ['sides','Jede Seite einzeln']];
 const hints = {
+  dotSize: 'Ein Punkt je Phase. Zusammen werden sie nie breiter als die Zeit, viele große Punkte werden also kleiner. Bei Strichen ist es die Dicke.',
   iconAt: '„Am Rand der Liste“ löst Punkte oder Bild vom Titel. Bei „Zentriert“ steht der Titel dann genau in der Mitte der Liste.',
   stripe: 'Die Streifen siehst du nur bei der Form „Gestreift“.',
   maxH: ' ',
@@ -172,13 +173,14 @@ const groups = {
     'Zeit und Symbole': [['timerFont','Schriftgröße','range',44,20,80], ['tAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
       ['tBtnPos','Knöpfe stehen','select','apart', [['apart','Am anderen Rand'], ['right','Rechts neben der Zeit'], ['left','Links neben der Zeit'], ['above','Über der Zeit'], ['below','Unter der Zeit']]],
       ['tGap','Abstand zur Zeit','range',20,0,100],
-      ['btnMode','Symbole','select','default', [['default','Standard'], ['image','Eigene Bilder']]], ['btnSize','Bildgröße','range',38,16,100]],
+      ['btnMode','Symbole','select','default', [['default','Standard'], ['image','Eigene Bilder']]], ['btnSize','Knopfgröße','range',38,16,100]],
+    'Punkte': [['showDots','Punkte anzeigen','checkbox',true], ['dotShape','Form','select','round', [['round','Rund'], ['square','Eckig'], ['diamond','Raute'], ['heart','Herz'], ['star','Stern'], ['line','Striche']]], ['dotSize','Größe','range',7,3,30]],
     'Größe': [['tWidth','Breite','range',362,250,1200], ['tHeight','Höhe','range',0,0,500], ['tRadius','Eckenrundung','range',24,0,50],
       ['tPadMode','Abstand zum Rand','select','sides',padModes],
       ['tPadTop','Oben','range',34,0,100], ['tPadBottom','Unten','range',32,0,100], ['tPadLeft','Links','range',42,0,100], ['tPadRight','Rechts','range',42,0,100]]
   }
 };
-const units = {rowGap:'px', scrollPause:'s', tHeight:'px', tGap:'px', barH:'px', barW:'%', barRadius:'px', width:'px', maxH:'px', font:'px', tWidth:'px', tRadius:'px', bgA:'%', radius:'px', speed:'px/s', grow:'ms', timerVol:'%', timerFont:'px', shadowA:'%', shadowSize:'px', titleSize:'px', iconSize:'px', iconShadowA:'%', iconShadowSize:'px', padTop:'px', padBottom:'px', padLeft:'px', padRight:'px', btnSize:'px', tPadTop:'px', tPadBottom:'px', tPadLeft:'px', tPadRight:'px', footSize:'px'};
+const units = {dotSize:'px', rowGap:'px', scrollPause:'s', tHeight:'px', tGap:'px', barH:'px', barW:'%', barRadius:'px', width:'px', maxH:'px', font:'px', tWidth:'px', tRadius:'px', bgA:'%', radius:'px', speed:'px/s', grow:'ms', timerVol:'%', timerFont:'px', shadowA:'%', shadowSize:'px', titleSize:'px', iconSize:'px', iconShadowA:'%', iconShadowSize:'px', padTop:'px', padBottom:'px', padLeft:'px', padRight:'px', btnSize:'px', tPadTop:'px', tPadBottom:'px', tPadLeft:'px', tPadRight:'px', footSize:'px'};
 const base = key => key.replace(/^[sc]_/, ''); // Schlüssel ohne die Liste davor
 const timerKeys = ['work','short','long','longOn','longAfter']; // verwaltet die Action „Todo Timer“, nicht der Stil
 
@@ -470,10 +472,11 @@ function update(){
   showValues();
   const pictures = inputs.btnMode.value === 'image';
   for (const i of phaseImages) i.box.hidden = !pictures;
-  inputs.btnSize.closest('label').hidden = inputs.btnSize.hint.hidden = !pictures;
+  inputs.btnSize.hint.hidden = !pictures;
   const row = (key, visible) => { inputs[key].closest('label').hidden = !visible; if (inputs[key].hint) inputs[key].hint.hidden = !visible; };
   const fontName = (key, custom) => inputs[custom].closest('label').hidden = inputs[key].value !== 'custom';
   fontName('fontFamily', 'fontCustom');
+  for (const key of ['dotShape','dotSize']) row(key, inputs.showDots.checked);
   for (const p of Object.keys(lists)){
     inputs[p + 'dayLeft'].disabled = inputs[p + 'dayRight'].disabled = !inputs[p + 'showDay'].checked;
     const icon = inputs[p + 'titleIcon'].value;
