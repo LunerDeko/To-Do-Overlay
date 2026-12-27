@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.3">
+<meta name="todo-version" content="1.4">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -26,8 +26,13 @@
   h1.right{text-align:right}
   h1 img{height:var(--iconSize,24px);max-width:60%;object-fit:contain;vertical-align:middle;margin:-4px 0;filter:drop-shadow(0 var(--drop) var(--drop) var(--glow))}
   h1 img:first-child{margin-right:12px} h1 img:last-child{margin-left:12px}
-  .view{overflow:hidden;min-height:0;flex:0 1 auto;margin:22px 0}
-  .row{display:flex;gap:7px;padding:4px 0;font-size:var(--font);font-weight:700;color:var(--text);white-space:nowrap}
+  .view{position:relative;overflow:hidden;min-height:0;flex:0 1 auto;margin:22px 0}
+  /* Scrollbalken, nur bei "Am Ende pausieren" und zu langer Liste */
+  .scrollbar{display:none;position:absolute;right:0;top:0;bottom:0;width:6px;border-radius:3px;background:var(--scrollTrack,color-mix(in srgb,var(--track) 25%,transparent))}
+  .scrollbar i{display:block;width:100%;border-radius:3px;background:var(--scrollBar,var(--bar))}
+  .withbar .scrollbar{display:block}
+  .withbar .inner{margin-right:16px}
+  .row{display:flex;gap:7px;padding:calc(var(--rowGap,8px) / 2) 0;font-size:var(--font);font-weight:700;color:var(--text);white-space:nowrap}
   .name{color:var(--name);flex:none}
   .num{color:var(--number);flex:none}
   .task{overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -40,7 +45,7 @@
   .track{display:flex;gap:3px;height:var(--barH,6px);width:var(--barW,100%);flex:none}
   .seg{flex:1;border-radius:var(--barRadius,3px);background:var(--track);overflow:hidden}
   .fill{height:100%;width:0;background:var(--bar);transition:width .4s}
-  .stripes .fill{background-image:repeating-linear-gradient(45deg,#fff4 0 6px,transparent 6px 12px)}
+  .stripes .fill{background-image:repeating-linear-gradient(45deg,var(--stripe,#dd977d) 0 6px,transparent 6px 12px)}
   .foot{display:flex;justify-content:space-between;gap:12px;font-size:var(--footSize,12px);font-weight:900;flex:none}
   .bartop .view{margin:16px 0 0}
   .count{color:var(--count)} .percent{color:var(--percent)}
@@ -85,7 +90,7 @@ let data = {streamer:[], chat:[]};
 const boxes = ['streamer','chat'].filter(k => which === 'both' || which === k).map(key => {
   const el = document.createElement('div');
   el.className = 'box';
-  el.innerHTML = '<h1></h1><div class="view"><div class="inner"></div></div>' +
+  el.innerHTML = '<h1></h1><div class="view"><div class="inner"></div><div class="scrollbar"><i></i></div></div>' +
     '<div class="track"></div><div class="foot"><span class="count"></span><span class="percent"></span></div>' +
     '<div class="foot day"><span class="count"></span><span class="percent"></span></div>';
   document.getElementById('wrap').appendChild(el);
@@ -260,6 +265,54 @@ function fillBar(b, part){
   [...track.children].forEach((seg, i) => seg.firstChild.style.width = Math.round(Math.min(1, Math.max(0, part * count - i)) * 100) + '%');
 }
 
+// ===== Lange Listen =====
+// loop = läuft endlos durch. pause = einmal bis zum Ende, kurz warten, zurück nach oben, wieder warten
+function setScroll(b, list){
+  const pause = own(b, 'scrollMode') === 'pause', tooLong = list.offsetHeight > b.view.clientHeight + 1;
+  b.inner.style.transform = '';
+  b.view.classList.toggle('withbar', pause && tooLong);
+  b.loop = b.max = 0;
+  if (!tooLong || !pause) b.phase = null;
+  if (!tooLong) return b.offset = 0;
+  if (pause){
+    b.max = list.offsetHeight - b.view.clientHeight;
+    b.offset = Math.min(b.offset, b.max);
+    b.phase ??= {name:'top', since:performance.now()}; // läuft weiter, wenn sich nur eine Aufgabe ändert
+    if (b.phase.name === 'top') b.offset = 0;
+    if (b.phase.name === 'end') b.offset = b.max;
+    b.view.querySelector('.scrollbar i').style.height = Math.max(20, b.view.clientHeight * b.view.clientHeight / list.offsetHeight) + 'px';
+  } else {
+    // Liste verdoppeln, damit sie endlos durchlaufen kann
+    const space = document.createElement('div'); space.className = 'gap'; list.append(space);
+    b.inner.append(list.cloneNode(true));
+    b.loop = list.offsetHeight;
+    b.offset %= b.loop;
+  }
+  showOffset(b);
+}
+function showOffset(b){
+  b.inner.style.transform = `translateY(${-b.offset}px)`;
+  if (!b.max) return;
+  const bar = b.view.querySelector('.scrollbar i');
+  bar.style.transform = `translateY(${b.offset / b.max * (b.view.clientHeight - bar.offsetHeight)}px)`;
+}
+function scrollStep(b, dt, now){
+  const p = b.phase, wait = Number(own(b, 'scrollPause') ?? 3) * 1000;
+  const next = name => b.phase = {name, since:now};
+  if (p.name === 'top' && now - p.since >= wait) next('down');
+  else if (p.name === 'down'){
+    b.offset = Math.min(b.max, b.offset + Number(own(b, 'speed')) * dt);
+    if (b.offset === b.max) next('end');
+  }
+  else if (p.name === 'end' && now - p.since >= wait) next('up');
+  else if (p.name === 'up'){ // zügig, aber sichtbar zurück
+    const part = Math.min(1, (now - p.since) / 800);
+    b.offset = b.max * (1 - part * part * (3 - 2 * part));
+    if (part === 1) next('top');
+  }
+  showOffset(b);
+}
+
 function render(){
   for (const b of boxes){
     const before = b.el.getBoundingClientRect().height; // auch mitten in einer laufenden Animation
@@ -291,16 +344,6 @@ function render(){
     b.view.style.display = all.length ? '' : 'none';
     b.el.querySelector('h1').style.marginBottom = all.length || barTop ? '0' : '45px';
     b.inner.replaceChildren(list);
-    b.inner.style.transform = '';
-    b.loop = 0;
-    // Passt nicht alles hinein: Liste verdoppeln, damit sie endlos durchlaufen kann
-    if (list.offsetHeight > b.view.clientHeight + 1){
-      const space = document.createElement('div'); space.className = 'gap'; list.append(space);
-      b.inner.append(list.cloneNode(true));
-      b.loop = list.offsetHeight;
-      b.offset %= b.loop;
-      b.inner.style.transform = `translateY(${-b.offset}px)`;
-    } else b.offset = 0;
     const done = all.filter(t => t.done).length;
     const pct = all.length ? Math.round(done / all.length * 100) : 0;
     // Tag: heute Erledigtes (auch nach !hide) und alles, was noch offen ist
@@ -319,6 +362,7 @@ function render(){
     line('.day', showDay ? fillIn(own(b, 'dayLeft')) : '', showDay ? fillIn(own(b, 'dayRight')) : '');
     placeBar(b, barTop, !!title);
     fillBar(b, all.length ? done / all.length : 0);
+    setScroll(b, list); // erst jetzt steht fest, wie viel Platz die Liste hat
     // Höhe gleitend ändern statt zu springen
     const after = b.el.getBoundingClientRect().height;
     const grow = Number(own(b, 'grow'));
@@ -439,6 +483,7 @@ function fitTimer(){
   time.style.setProperty('--digit', Math.max(.35, em('0123456789') + .02) + 'em');
   time.style.setProperty('--sep', Math.max(.28, em(':')) + 'em');
   time.style.fontSize = style.timerFont + 'px';
+  if (preview) requestAnimationFrame(() => parent.postMessage({timerHeight: timerEl.offsetHeight}, '*')); // für die Größe der Vorschau
   const box = getComputedStyle(timerEl);
   const room = timerEl.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - (stacked ? 0 : timerEl.querySelector('.btns').offsetWidth + Number(style.tGap ?? 20));
   if (time.offsetWidth > room) time.style.fontSize = Math.max(12, style.timerFont * room / time.offsetWidth) + 'px';
@@ -473,9 +518,9 @@ function chime(volume, breakEnd){
 let last = 0;
 function tick(now){
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
-  for (const b of boxes) if (b.loop){
-    b.offset = (b.offset + Number(own(b, 'speed')) * dt) % b.loop;
-    b.inner.style.transform = `translateY(${-b.offset}px)`;
+  for (const b of boxes){
+    if (b.loop){ b.offset = (b.offset + Number(own(b, 'speed')) * dt) % b.loop; showOffset(b); }
+    else if (b.max) scrollStep(b, dt, now);
   }
   requestAnimationFrame(tick);
 }
@@ -522,22 +567,24 @@ function setTitleImages(t){
   render();
 }
 
+let fillChat = () => {}; // nur in der Vorschau
 function applyStyle(s){
   style = {...style, ...s};
   const root = document.documentElement.style;
-  for (const k of ['bg','title','text','name','number','track','bar','count','percent','shadow','iconShadow'])
+  for (const k of ['bg','title','text','name','number','track','bar','count','percent','shadow','iconShadow','scrollBar','scrollTrack','stripe'])
     if (style[k]) root.setProperty('--' + k, style[k]);
   if (style.bgA !== undefined) root.setProperty('--bgA', style.bgA + '%');
   if (style.shadowA !== undefined) root.setProperty('--shadowA', style.shadowA + '%');
   for (const k of ['tPadTop','tPadRight','tPadBottom','tPadLeft','tWidth','tHeight','tGap','tRadius','btnSize','shadowSize','width','radius'])
     if (style[k] !== undefined) root.setProperty('--' + k, style[k] + 'px');
   for (const b of boxes){
-    for (const k of ['barH','barRadius','padTop','padRight','padBottom','padLeft','titleSize','iconSize','iconShadowSize','footSize','width','maxH','radius','font'])
+    for (const k of ['rowGap','barH','barRadius','padTop','padRight','padBottom','padLeft','titleSize','iconSize','iconShadowSize','footSize','width','maxH','radius','font'])
       if (own(b, k) !== undefined) b.el.style.setProperty('--' + k, own(b, k) + 'px');
     if (own(b, 'barW') !== undefined) b.el.style.setProperty('--barW', own(b, 'barW') + '%');
     if (own(b, 'iconShadowA') !== undefined) b.el.style.setProperty('--iconShadowA', own(b, 'iconShadowA') + '%');
   }
   applyFonts();
+  fillChat();
   render();
   drawButtons();
   fitTimer();
@@ -568,20 +615,31 @@ if (preview){
   data = {
     tag:{streamer:4, chat:7},
     streamer:[t('Overlay testen'), t('Kaffee holen', true), t('Eine sehr lange Aufgabe, die nicht in eine Zeile passt')],
-    chat:[{user:'Luna', color:'#1f5c4a', tasks:[t('Lernen'), t('Aufräumen', true), t('Spazieren gehen')]},
-          {user:'EinSehrLangerBenutzername', tasks:[t('Wäsche waschen'), t('E-Mails beantworten')]}]
+    chat:[]
   };
-  data.chat[0].tasks[2].seit = 9; // später hinzugefügt, damit man die Sortierung sieht
-  // Vorführung: beide Listen wachsen und schrumpfen, damit man die Wachstumsdauer sieht
-  const base = data.streamer, luna = data.chat[0].tasks;
+  // Chat-Liste: immer so viele Aufgaben, dass sie scrollen muss
+  const people = [['Luna','#1f5c4a'], ['EinSehrLangerBenutzername','#1f4e8c'], ['Milo','#6b2a86'], ['Pixelfuchs','#a0185a']];
+  const ideas = ['Lernen','Wäsche waschen','Aufräumen','E-Mails beantworten','Spazieren gehen','Einkaufen','Blumen gießen','Musik üben','Zimmer lüften','Video schneiden','Müll rausbringen','Buch lesen','Rechnung bezahlen'];
+  let rowCount = 0;
+  fillChat = () => {
+    const b = boxes.find(b => b.key === 'chat');
+    if (!b) return;
+    const wanted = Math.min(250, Math.ceil(Number(own(b, 'maxH') ?? 600) / (Number(own(b, 'font') ?? 15) * 1.2 + Number(own(b, 'rowGap') ?? 8))) + 6);
+    if (wanted === rowCount) return;
+    rowCount = wanted;
+    data.chat = people.map(([user, color]) => ({user, color, tasks:[]}));
+    for (let i = 0; i < wanted; i++)
+      data.chat[i * 3 % people.length].tasks.push({text:ideas[i % ideas.length], done:i % 6 === 4, seit:i});
+  };
+  // Vorführung: die Streamer-Liste wächst und schrumpft, damit man die Wachstumsdauer sieht
+  const base = data.streamer;
   let big = false;
   (function demo(){
     setTimeout(() => {
       big = !big;
       data.streamer = big ? [...base, t('Neue Aufgabe'), t('Noch eine Aufgabe'), t('Und eine dritte')] : base;
-      data.chat[0].tasks = big ? [...luna, t('Musik üben'), t('Blumen gießen')] : luna;
       render(); demo();
-    }, Math.max(...boxes.map(b => Number(own(b, 'grow')))) + 1800);
+    }, Number(own(boxes[0], 'grow')) + 1800);
   })();
   // Timer: Solange der echte Timer am Anfang steht, zeigt die Vorschau alle Phasen im Schnelldurchlauf
   let real = null, demoTimer = {...timer}, step = 0;

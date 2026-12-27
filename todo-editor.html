@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.3">
+<meta name="todo-version" content="1.4">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -112,6 +112,7 @@ const fontList = ['Nunito','Poppins','Quicksand','Fredoka','Comfortaa','Baloo 2'
 const fontOrSame = [['same','Wie allgemein'], ...fontList];
 const padModes = [['all','Alle Seiten gleich'], ['pairs','Paarweise'], ['sides','Jede Seite einzeln']];
 const hints = {
+  stripe: 'Die Streifen siehst du nur bei der Form „Gestreift“.',
   maxH: ' ',
   iconShadowSize: 'Schatten der Punkte oder des Bildes, 0 % schaltet ihn aus. Die Farbe steht unter „Farben“.',
   tGap: 'Die Knöpfe richten sich nach der Zeit. „Am anderen Rand“ gilt für Links und Rechts, bei Zentriert stehen sie dann rechts neben der Zeit.',
@@ -125,7 +126,8 @@ const hints = {
   fontCustom: 'Gilt für den Timer und für Listen ohne eigene Schriftart. Unter „Eigene …“ geht der Name einer Schrift aus Google Fonts oder einer, die auf deinem PC installiert ist.',
   shadowSize: 'Schatten der Schrift in beiden Listen und im Timer. 0 % schaltet ihn aus.',
   iconShadow: 'Die Farben gelten für beide Listen und den Timer.',
-  grow: 'So lange braucht der Kasten, um größer oder kleiner zu werden. In der Vorschau siehst du es an beiden Listen.'
+  grow: 'So lange braucht der Kasten, um größer oder kleiner zu werden. In der Vorschau siehst du es an der Streamer-Liste.',
+  scrollPause: 'Die Liste wartet oben und am Ende so lange. Danach beginnt sie wieder von vorne. Der Scrollbalken erscheint nur, wenn die Liste zu lang ist.'
 };
 // Diese Einstellungen hat jede Liste für sich, die Schlüssel bekommen s_ (Streamer) oder c_ (Chat) davor
 const listGroups = chat => ({
@@ -140,21 +142,22 @@ const listGroups = chat => ({
     ['footLeft','Links','text','{erledigt} of {gesamt}'], ['footRight','Rechts','text','{prozent}%'],
     ['showDay','Tageszeile anzeigen','checkbox',false], ['dayLeft','Heute links','text','Today: {tagErledigt} of {tagGesamt}'], ['dayRight','Heute rechts','text','{tagProzent}%'], ['footSize','Schriftgröße','range',12,8,30]],
   'Größe': [['width','Breite','range',362,250,900], ['maxH','Max. Höhe','range',600,250,1500],
-    ['radius','Eckenrundung','range',24,0,50], ['font','Schriftgröße','range',15,10,40],
+    ['radius','Eckenrundung','range',24,0,50], ['font','Schriftgröße','range',15,10,40], ['rowGap','Zeilenabstand','range',8,0,40],
     ['padMode','Abstand zum Rand','select','sides', padModes],
     ['padTop','Oben','range',42,0,100], ['padBottom','Unten','range',34,0,100], ['padLeft','Links','range',42,0,100], ['padRight','Rechts','range',42,0,100]],
   'Schriftart': [['listFont','Liste','select','same',fontOrSame], ['listFontCustom','Name der Schrift','text',''],
     ['titleFont','Titel','select','same',fontOrSame], ['titleFontCustom','Name der Schrift','text','']],
   'Texte und Scrollen': [...(chat ? [['maxName','Max. Zeichen Name','range',14,3,40]] : []), ['maxTask','Max. Zeichen Aufgabe','range',40,5,200],
-    ['speed','Scrolltempo','range',25,5,100], ['grow','Wachstumsdauer','range',1200,0,4000]]
+    ['scrollMode','Lange Listen','select','loop', [['loop','Durchscrollen'], ['pause','Am Ende pausieren']]], ['speed','Scrolltempo','range',25,5,100], ['scrollPause','Pause','range',3,1,30], ['grow','Wachstumsdauer','range',1200,0,4000]]
 });
 const lists = {s_:'Streamer-Liste', c_:'Chat-Liste'};
 const sortField = ['sort','Sortierung','select','time', [['time','Nach Zeitpunkt'], ['person','Nach Person'], ['name','Alphabetisch']]];
 // Gemeinsame Einstellungen
 const groups = {
   'Farben': [['bg','Hintergrund','color','#ffb272'], ['title','Titel','color','#8c252a'], ['text','Aufgaben','color','#8c252a'],
-    ['name','Namen','color','#8c252a'], ['number','Nummern','color','#d06e4a'], ['bar','Balken','color','#d06e4a'],
-    ['track','Balken-Hintergrund','color','#8c252a'], ['count','Zähler','color','#d06e4a'], ['percent','Prozent','color','#8c252a'],
+    ['name','Namen','color','#8c252a'], ['number','Nummern','color','#d06e4a'], ['bar','Ladebalken','color','#d06e4a'],
+    ['track','Ladebalken-Hintergrund','color','#8c252a'], ['stripe','Ladebalken-Streifen','color','#dd977d'],
+    ['scrollBar','Scrollbalken','color','#d06e4a'], ['scrollTrack','Scrollbalken-Hintergrund','color','#e28f60'], ['count','Zähler','color','#d06e4a'], ['percent','Prozent','color','#8c252a'],
     ['shadow','Schatten der Schrift','color','#000000'], ['iconShadow','Schatten am Titel','color','#000000'], ['bgA','Deckkraft','range',100,0,100]],
   'Schrift': [['fontFamily','Allgemein','select','Nunito',fontList], ['fontCustom','Name der Schrift','text',''],
     ['shadowA','Schatten','range',35,0,100], ['shadowSize','Schattengröße','range',2,1,8]],
@@ -171,7 +174,7 @@ const groups = {
       ['tPadTop','Oben','range',34,0,100], ['tPadBottom','Unten','range',32,0,100], ['tPadLeft','Links','range',42,0,100], ['tPadRight','Rechts','range',42,0,100]]
   }
 };
-const units = {tHeight:'px', tGap:'px', barH:'px', barW:'%', barRadius:'px', width:'px', maxH:'px', font:'px', tWidth:'px', tRadius:'px', bgA:'%', radius:'px', speed:'px/s', grow:'ms', timerVol:'%', timerFont:'px', shadowA:'%', shadowSize:'px', titleSize:'px', iconSize:'px', iconShadowA:'%', iconShadowSize:'px', padTop:'px', padBottom:'px', padLeft:'px', padRight:'px', btnSize:'px', tPadTop:'px', tPadBottom:'px', tPadLeft:'px', tPadRight:'px', footSize:'px'};
+const units = {rowGap:'px', scrollPause:'s', tHeight:'px', tGap:'px', barH:'px', barW:'%', barRadius:'px', width:'px', maxH:'px', font:'px', tWidth:'px', tRadius:'px', bgA:'%', radius:'px', speed:'px/s', grow:'ms', timerVol:'%', timerFont:'px', shadowA:'%', shadowSize:'px', titleSize:'px', iconSize:'px', iconShadowA:'%', iconShadowSize:'px', padTop:'px', padBottom:'px', padLeft:'px', padRight:'px', btnSize:'px', tPadTop:'px', tPadBottom:'px', tPadLeft:'px', tPadRight:'px', footSize:'px'};
 const base = key => key.replace(/^[sc]_/, ''); // Schlüssel ohne die Liste davor
 const timerKeys = ['work','short','long','longOn','longAfter']; // verwaltet die Action „Todo Timer“, nicht der Stil
 
@@ -426,15 +429,21 @@ function linkPadding(prefix){ // 's_pad' und 'c_pad' = Listen, 'tPad' = Timer
   show('Left', mode === 'pairs' ? 'Links und rechts' : 'Links', mode !== 'all');
   show('Right', 'Rechts', mode === 'sides');
 }
-// Beide Listen und der Timer müssen in voller Breite in die Vorschau passen
+// Beide Listen und der Timer müssen ganz in die Vorschau passen
+let timerHeight = 129; // meldet die Vorschau
+addEventListener('message', e => {
+  if (e.source !== frame.contentWindow || !e.data?.timerHeight || e.data.timerHeight === timerHeight) return;
+  timerHeight = e.data.timerHeight; fitPreview();
+});
 function fitPreview(c = current()){
   const stage = document.getElementById('stage'), info = document.getElementById('zoominfo');
   const needed = Math.max(c.s_width + c.c_width + 33, c.tWidth + 16); // 8 px Rand außen, 17 px zwischen den Listen
-  const scale = Math.min(1, stage.clientWidth / needed);
+  const high = timerHeight + c.c_maxH + 33; // die Chat-Liste ist in der Vorschau immer voll
+  const scale = Math.min(1, stage.clientWidth / needed, stage.clientHeight / high);
   frame.style.width = stage.clientWidth / scale + 'px';
   frame.style.height = stage.clientHeight / scale + 'px';
   frame.style.transform = scale < 1 ? `scale(${scale})` : '';
-  info.hidden = scale === 1;
+  info.hidden = scale > .995;
   info.textContent = 'Vorschau auf ' + Math.round(scale * 100) + ' % verkleinert';
 }
 new ResizeObserver(() => fitPreview()).observe(document.getElementById('stage'));
@@ -455,6 +464,7 @@ function update(){
     const icon = inputs[p + 'titleIcon'].value;
     for (const key of ['iconPos','iconShadowA','iconShadowSize']) row(p + key, icon !== 'none');
     row(p + 'iconSize', icon === 'image');
+    row(p + 'scrollPause', inputs[p + 'scrollMode'].value === 'pause');
     row(p + 'barAlign', Number(inputs[p + 'barW'].value) < 100); // bei voller Länge gibt es nichts auszurichten
     titleImages[p].box.hidden = icon !== 'image';
     fontName(p + 'listFont', p + 'listFontCustom');
@@ -479,6 +489,11 @@ function upgrade(s){
   if (s.titleDots === false && !s.titleIcon) s.titleIcon = 'none';
   for (const [to, from] of [['tWidth','width'], ['tRadius','radius']]) // früher war der Timer wie die Listen
     if (s[to] === undefined && s[from] !== undefined) s[to] = s[from];
+  // Neue Farben passend zu den eigenen vorbelegen
+  const mix = (a, b, part) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * part + parseInt(b.slice(i, i + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('');
+  if (s.bar && !s.scrollBar) s.scrollBar = s.bar;
+  if (s.track && s.bg && !s.scrollTrack) s.scrollTrack = mix(s.track, s.bg, .25);
+  if (s.bar && !s.stripe) s.stripe = mix('#ffffff', s.bar, .27);
   // Früher galten die meisten Einstellungen für beide Listen
   const names = {s_:{title:'titleStreamer', listFont:'fontStreamer', listFontCustom:'fontStreamerCustom'}, c_:{title:'titleChat', listFont:'fontChat', listFontCustom:'fontChatCustom'}};
   for (const key of Object.keys(inputs)) if (/^[sc]_/.test(key) && s[key] === undefined){
