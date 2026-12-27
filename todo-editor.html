@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.1">
+<meta name="todo-version" content="1.1.1">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -126,7 +126,7 @@ const hints = {
 };
 // Diese Einstellungen hat jede Liste für sich, die Schlüssel bekommen s_ (Streamer) oder c_ (Chat) davor
 const listGroups = chat => ({
-  'Titel': [['title','Titel','text', chat ? 'Chat To-Do' : 'My List'], ['titleAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]], ['titleSize','Schriftgröße','range',15,8,40],
+  'Titel': [['title','Titel','text', chat ? 'Chat To-Do' : 'My List'], ['titleAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]], ['titleSize','Schriftgröße','range',15,8,80],
     ['titleIcon','Zeichen am Titel','select','dots', [['dots','Drei Punkte'], ['image','Eigenes Bild'], ['none','Nichts']]], ['iconSize','Bildgröße','range',24,10,80],
     ['iconPos','Position','select','left', [['left','Links vom Titel'], ['right','Rechts vom Titel'], ['both','Auf beiden Seiten']]],
     ['iconShadowA','Schatten','range',35,0,100], ['iconShadowSize','Schattengröße','range',2,1,8]],
