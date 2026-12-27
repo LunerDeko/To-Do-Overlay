@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.4">
+<meta name="todo-version" content="1.4.5">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -351,6 +351,36 @@ for (const [title, content] of Object.entries(groups)){
   else for (const [name, list] of Object.entries(content)) addFields(makeSection(name, section, title + '/' + name), list);
 }
 
+// Namensfarben der Zuschauer (data\farben.ini) löschen, ganz unten in „Farben“
+let colorTimeout = 0, colorConfirm = 0;
+const colorButton = document.createElement('button'); colorButton.className = 'second small'; colorButton.textContent = 'Alle Namensfarben löschen';
+function colorAsk(ask){ // zweiter Klick bestätigt
+  clearTimeout(colorConfirm);
+  colorConfirm = ask ? setTimeout(() => colorAsk(false), 5000) : 0;
+  colorButton.textContent = ask ? 'Wirklich alle löschen?' : 'Alle Namensfarben löschen';
+}
+colorButton.onclick = () => {
+  if (ws.readyState !== WebSocket.OPEN) return status.textContent = 'Keine Verbindung zu Streamer.bot.';
+  if (!colorConfirm) return colorAsk(true);
+  colorAsk(false);
+  status.textContent = 'Namensfarben werden gelöscht …';
+  clearTimeout(colorTimeout);
+  colorTimeout = setTimeout(() => colorsDone('alt'), 5000);
+  ws.send(JSON.stringify({request:'DoAction', id:'farben', action:{name:'Todo Overlay Start'}, args:{farbenLoeschen:'ja'}}));
+};
+function colorsDone(result){
+  if (!colorTimeout) return;
+  clearTimeout(colorTimeout); colorTimeout = 0;
+  status.textContent = result === 'ok' ? 'Namensfarben gelöscht.'
+    : result === 'fehler' ? 'Die Namensfarben konnten nicht gelöscht werden. Der Grund steht im Log von Streamer.bot.'
+    : 'Dafür braucht die Action „Todo Overlay Start“ in Streamer.bot den neuen Code. Du findest ihn ganz unten unter „Alle C#-Scripts“.';
+}
+{
+  const hint = document.createElement('p'); hint.className = 'hint';
+  hint.textContent = 'Löscht die Farben aller Zuschauer, auch die über die Belohnung gewählten. Wer Aufgaben hat, bekommt danach wieder automatisch eine.';
+  [...fields.children].find(s => s.firstChild.textContent === 'Farben').append(colorButton, hint);
+}
+
 // Kategorie „Befehle“: [Schlüssel, Beschriftung, wer darf ohne Einstellung] - gespeichert in data\befehle.ini
 const commands = [['task','!task','alle'], ['done','!done','alle'], ['del','!del','alle'], ['hide','!hide','alle'], ['reset','!clear','mod'],
   ['timerplay','!timerplay','mod'], ['timerpause','!timerpause','mod'], ['timerskip','!timerskip','mod'], ['timerlang','!timerlang','mod'], ['timerreset','!timerreset','mod'], ['timer','!timer (Zeiten)','mod']];
@@ -649,6 +679,8 @@ function connect(){
     const msg = JSON.parse(e.data);
     if (msg.id === 'save' && msg.status !== 'ok') status.textContent = 'Fehler: Gibt es die Action „Todo Stil speichern“?';
     if (msg.id === 'timer' && msg.status !== 'ok') status.textContent += ' Der Timer geht noch nicht: Die Action „Todo Timer“ fehlt.';
+    if (msg.id === 'farben' && msg.status !== 'ok') colorsDone('alt');
+    if (msg.event?.type === 'Custom' && msg.data?.farbenGeloescht) colorsDone(msg.data.farbenGeloescht);
     if (msg.id === 'update' && msg.status !== 'ok') updateFailed('Die Action „Todo Update“ fehlt in Streamer.bot.');
     if (msg.event?.type === 'Custom' && msg.data?.event === 'todo-update'){
       if (msg.data.ok){ setOpenScripts([...openScripts(), ...neededScripts]); return location.reload(); }

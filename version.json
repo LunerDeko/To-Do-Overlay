@@ -1,6 +1,15 @@
 {
-  "version": "1.4.4",
+  "version": "1.4.5",
   "verlauf": [
+    {
+      "version": "1.4.5",
+      "neu": [
+        "Editor: Unter „Farben“ lassen sich alle Namensfarben der Zuschauer löschen"
+      ],
+      "scripts": [
+        "TodoOverlayStart.cs"
+      ]
+    },
     {
       "version": "1.4.4",
       "neu": [

@@ -21,10 +21,36 @@ public class CPHInline
         JObject nachricht;
         lock (string.Intern("TodoAufgabenSperre"))
         {
+            // Kommt nur vom Knopf „Alle Namensfarben löschen“ im Editor
+            string ergebnis = null;
+            if (CPH.TryGetArg("farbenLoeschen", out string loeschen) && loeschen == "ja")
+                ergebnis = FarbenLoeschen();
+
             nachricht = BaueListen();
+            if (ergebnis != null) nachricht["farbenGeloescht"] = ergebnis;
         }
         CPH.WebsocketBroadcastJson(nachricht.ToString());
         return true;
+    }
+
+    // Löscht alle Namensfarben, die alten bleiben als farben_alt.ini liegen
+    private string FarbenLoeschen()
+    {
+        try
+        {
+            string pfad = Path.Combine(Ordner, "farben.ini");
+            if (File.Exists(pfad))
+            {
+                File.Copy(pfad, Path.Combine(Ordner, "farben_alt.ini"), true);
+                File.Delete(pfad);
+            }
+            return "ok";
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError("Aufgaben: Namensfarben löschen fehlgeschlagen: " + ex.Message);
+            return "fehler";
+        }
     }
 
     private void SendeStil()
