@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5">
+<meta name="todo-version" content="1.5.1">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -399,7 +399,7 @@ function colorsDone(result){
 }
 
 // Kategorie „Befehle“: [Schlüssel, Beschriftung, wer darf ohne Einstellung] - gespeichert in data\befehle.ini
-const commands = [['task','!task','alle'], ['done','!done','alle'], ['del','!del','alle'], ['hide','!hide','alle'], ['reset','!clear','mod'],
+const commands = [['task','!task','alle'], ['done','!done','alle'], ['del','!del','alle'], ['backlog','!backlog','alle'], ['hide','!hide','alle'], ['reset','!clear','mod'],
   ['timerplay','!timerplay','mod'], ['timerpause','!timerpause','mod'], ['timerskip','!timerskip','mod'], ['timerlang','!timerlang','mod'], ['timerreset','!timerreset','mod'], ['timer','!timer (Zeiten)','mod']];
 const roles = [['alle','Alle'], ['mod','Moderator'], ['vip','VIP'], ['abo','Abonnent'], ['streamer','Streamer']];
 const commandInputs = {};
@@ -408,7 +408,8 @@ const commandHelp = {
   task: 'Legt eine Aufgabe an. Mehrere auf einmal mit Komma trennen.\nz. B. !task Spülen, Wäsche machen',
   done: 'Hakt eigene Aufgaben als erledigt ab, per Nummer oder Text.\nz. B. !done 2 · !done Spülen · !done alle',
   del: 'Löscht eigene Aufgaben, ohne sie als erledigt zu zählen.\nz. B. !del 2 · !del Spülen · !del alle',
-  hide: 'Blendet erledigte Aufgaben aus und entfernt sie aus dem Archiv. Zuschauer leeren nur die Chat-Liste.\nStreamer: !hide (eigene) · !hide chat · !hide all',
+  backlog: 'Schreibt eine Aufgabenliste in den Chat.\nDer Bot antwortet hier immer, darum gibt es keinen Haken „Bot bestätigt im Chat“.\n\n!backlog\nzeigt die eigenen Aufgaben\n\n!backlog @User\nzeigt die Aufgaben von jemand anderem\n(nur Moderatoren und Streamer)',
+  hide: 'Blendet erledigte Aufgaben aus und entfernt sie aus dem Archiv.\n\n!hide\nZuschauer: leert die Chat-Liste\nStreamer: leert nur die eigene Liste\n\n!hide chat\nnur Streamer: leert die Chat-Liste\n\n!hide all\nnur Streamer: leert beide Listen',
   reset: 'Löscht alle Aufgabenlisten, das Archiv und den Tageszähler. Alle außer dem Streamer müssen „!clear ja“ schreiben.',
   timerplay: 'Startet die nächste Phase oder setzt den angehaltenen Timer fort.',
   timerpause: 'Hält den Timer an.',
@@ -444,6 +445,7 @@ const commandHelp = {
     const c = commandInputs[key] = {roles:{}};
     for (const [role, text] of roles) c.roles[role] = check(set, text, 'chip');
     c.reply = check(set, 'Bot bestätigt im Chat', 'reply');
+    if (key === 'backlog') c.reply.parentElement.hidden = true; // die Antwort ist hier die Liste selbst
     fillCommands({[key]: def, ['antwort.' + key]: 'aus'});
   }
 }

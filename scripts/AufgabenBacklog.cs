@@ -26,6 +26,8 @@ public class CPHInline
             return false;
         }
 
+        if (!Darf("backlog", "alle")) return true; // ohne Berechtigung passiert nichts
+
         // Der Streamer selbst darf auch alle Listen sehen
         bool darfAlle = istModerator || userId == streamerId;
 
@@ -132,5 +134,37 @@ public class CPHInline
         }
 
         CPH.SendMessage(nachricht);
+    }
+
+    // ===== Rechte (Editor, Kategorie "Befehle") =====
+
+    // Der Streamer darf immer. Sonst zählt, was in data\befehle.ini steht, z. B. task=mod,vip
+    private bool Darf(string befehl, string standard)
+    {
+        CPH.TryGetArg("userId", out string id);
+        if (id == CPH.TwitchGetBroadcaster().UserId) return true;
+
+        CPH.TryGetArg("isModerator", out bool istMod);
+        CPH.TryGetArg("isVip", out bool istVip);
+        CPH.TryGetArg("isSubscribed", out bool istAbo);
+        CPH.TryGetArg("role", out int rolle); // 2 = VIP, 3 = Moderator
+
+        string rollen = "," + BefehlEinstellung(befehl, standard) + ",";
+        return rollen.Contains(",alle,")
+            || (rollen.Contains(",mod,") && (istMod || rolle == 3))
+            || (rollen.Contains(",vip,") && (istVip || rolle == 2))
+            || (rollen.Contains(",abo,") && istAbo);
+    }
+
+    private string BefehlEinstellung(string schluessel, string standard)
+    {
+        string pfad = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "befehle.ini");
+        lock (string.Intern("TodoBefehleSperre"))
+        {
+            if (!File.Exists(pfad)) return standard;
+            foreach (string zeile in File.ReadAllLines(pfad))
+                if (zeile.StartsWith(schluessel + "=")) return zeile.Substring(schluessel.Length + 1).Trim();
+        }
+        return standard;
     }
 }

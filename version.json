@@ -1,6 +1,16 @@
 {
-  "version": "1.5",
+  "version": "1.5.1",
   "verlauf": [
+    {
+      "version": "1.5.1",
+      "neu": [
+        "!backlog steht jetzt unter „Befehle“: Du legst fest, wer seine Liste in den Chat schreiben lassen darf",
+        "Die Erklärungen zu !backlog und !hide sind übersichtlicher"
+      ],
+      "scripts": [
+        "AufgabenBacklog.cs"
+      ]
+    },
     {
       "version": "1.5",
       "neu": [
