@@ -152,6 +152,11 @@
       "ausloeser": "!task"
     },
     {
+      "datei": "AufgabenBacklog.cs",
+      "action": "Aufgaben anzeigen",
+      "ausloeser": "!backlog"
+    },
+    {
       "datei": "AufgabenAbhaken.cs",
       "action": "Aufgaben abhaken",
       "ausloeser": "!done"

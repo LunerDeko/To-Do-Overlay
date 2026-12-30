@@ -24,6 +24,7 @@ Je Script eine Action mit der Sub-Action **Execute C# Code**. Vor dem Kompiliere
 | `TodoUpdate.cs` | genau `Todo Update` | keiner |
 | `TodoTimer.cs` | genau `Todo Timer` | !timerplay, !timerpause, !timerskip, !timerlang, !timerreset, !timer |
 | `AufgabenHinzufuegen.cs` | `Aufgaben hinzufügen` | !task |
+| `AufgabenBacklog.cs` | `Aufgaben anzeigen` | !backlog |
 | `AufgabenAbhaken.cs` | `Aufgaben abhaken` | !done |
 | `AufgabenLoeschen.cs` | `Aufgaben löschen` | !del |
 | `AufgabenVerstecken.cs` | `Aufgaben verstecken` | !hide |
