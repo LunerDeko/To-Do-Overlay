@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.6">
+<meta name="todo-version" content="1.5">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -102,8 +102,7 @@ const boxes = ['streamer','chat'].filter(k => which === 'both' || which === k).m
   const el = document.createElement('div');
   el.className = 'box';
   el.innerHTML = '<h1></h1><div class="view"><div class="inner"></div><div class="scrollbar"><i></i></div></div>' +
-    '<div class="track"></div><div class="foot"><span class="count"></span><span class="percent"></span></div>' +
-    '<div class="foot day"><span class="count"></span><span class="percent"></span></div>';
+    '<div class="track"></div><div class="foot"><span class="count"></span><span class="percent"></span></div>';
   document.getElementById('wrap').appendChild(el);
   return {key, p: key === 'streamer' ? 's_' : 'c_', el, view:el.querySelector('.view'), inner:el.querySelector('.inner'), offset:0, loop:0};
 });
@@ -363,12 +362,14 @@ function render(){
     b.view.style.display = all.length ? '' : 'none';
     b.el.querySelector('h1').style.marginBottom = all.length || barTop ? '0' : '45px';
     b.inner.replaceChildren(list);
-    const done = all.filter(t => t.done).length;
-    const pct = all.length ? Math.round(done / all.length * 100) : 0;
-    // Tag: heute Erledigtes (auch nach !hide) und alles, was noch offen ist
-    const open = all.length - done, dayDone = data.tag?.[b.key] || 0, dayAll = dayDone + open;
-    const values = {erledigt:done, gesamt:all.length, offen:open, prozent:pct,
-      tagerledigt:dayDone, taggesamt:dayAll, tagprozent:dayAll ? Math.round(dayDone / dayAll * 100) : 0};
+    const visibleDone = all.filter(t => t.done).length, open = all.length - visibleDone;
+    // Fortschritt „Alle“: heute Erledigtes zählt auch nach !hide. „Nur Sichtbare“: nur, was in der Liste steht
+    const mode = own(b, 'showDay'), everything = (mode === 'all' || mode === true) && data.tag;
+    const done = everything ? Math.max(data.tag[b.key] || 0, visibleDone) : visibleDone;
+    const total = done + open, pct = total ? Math.round(done / total * 100) : 0;
+    // die {tag…}-Platzhalter von früher gelten weiter
+    const values = {erledigt:done, gesamt:total, offen:open, prozent:pct,
+      tagerledigt:done, taggesamt:total, tagprozent:pct};
     const fillIn = text => String(text ?? '').replace(/\{(\w+)\}/g, (m, k) => values[k.toLowerCase()] ?? m).trim();
     const line = (cls, left, right) => {
       const foot = b.el.querySelector(cls);
@@ -376,11 +377,9 @@ function render(){
       foot.querySelector('.percent').textContent = right;
       foot.style.display = left || right ? '' : 'none';
     };
-    line('.foot:not(.day)', fillIn(own(b, 'footLeft')), fillIn(own(b, 'footRight')));
-    const showDay = own(b, 'showDay') && data.tag;
-    line('.day', showDay ? fillIn(own(b, 'dayLeft')) : '', showDay ? fillIn(own(b, 'dayRight')) : '');
+    line('.foot', fillIn(own(b, 'footLeft')), fillIn(own(b, 'footRight')));
     placeBar(b, barTop, !!title);
-    fillBar(b, all.length ? done / all.length : 0);
+    fillBar(b, total ? done / total : 0);
     setScroll(b, list); // erst jetzt steht fest, wie viel Platz die Liste hat
     // Höhe gleitend ändern statt zu springen
     const after = b.el.getBoundingClientRect().height;

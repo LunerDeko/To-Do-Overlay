@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.4.6">
+<meta name="todo-version" content="1.5">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -68,6 +68,17 @@
   #update ul{margin:6px 0; padding-left:18px} #update .new{color:var(--accent); font-size:14px; font-weight:600}
   #update .warn{color:#ffcf7a}
   button:disabled{opacity:.5}
+  fieldset{position:relative; min-width:0}
+  .cmdhelp{flex-basis:100%; margin:0 0 2px; padding:8px 10px; background:var(--field); border:1px solid var(--line); border-radius:8px; color:#eee; font-size:12px; line-height:1.45; white-space:pre-line}
+  .cmdhelp[hidden]{display:none}
+  button.info{display:inline-block; width:18px; height:18px; margin:0 0 0 6px; padding:0; vertical-align:text-bottom; border:1px solid var(--accent); border-radius:50%; background:none; color:var(--accent); font:italic 700 12px/1 Georgia, serif; cursor:pointer}
+  button.info[aria-expanded=true]{background:var(--accent); color:#1e1d29}
+  #news{width:min(420px, 90vw); max-height:80vh; padding:18px 20px; background:#262533; color:#eee; border:1px solid var(--accent); border-radius:14px; box-shadow:0 12px 40px #000a}
+  #news::backdrop{background:#000a}
+  #news h2{margin:0 0 10px; font-size:17px; color:var(--accent)}
+  #news h3{margin:12px 0 0; font-size:13px}
+  #news ul{margin:6px 0; padding-left:18px; font-size:13px; line-height:1.5}
+  #news p{margin:10px 0 0; font-size:13px; color:#ffcf7a}
   #scripts{margin-top:10px}
   .script{display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--line)}
   .script b{display:block; color:#eee; font-size:13px} .script > div:first-child{min-width:0}
@@ -106,6 +117,11 @@
   </div>
 </aside>
 <div id="stage"><iframe id="preview" src="todo-overlay.html?preview=1"></iframe><div id="viewbar"><span id="zoominfo" hidden></span><label><input type="checkbox" id="stacked"> Listen untereinander</label></div></div>
+<dialog id="news" aria-labelledby="newstitle">
+  <h2 id="newstitle">Was ist neu?</h2>
+  <div id="newstext"></div>
+  <form method="dialog"><button>Alles klar</button></form>
+</dialog>
 <script>
 const port = new URLSearchParams(location.search).get('port') || 6968;
 // [Schlüssel, Beschriftung, Art, Standard, min, max]
@@ -124,7 +140,7 @@ const hints = {
   tPadRight: 'Abstand zwischen dem Inhalt und dem Rand des Timers, unabhängig von den Listen.',
   padRight: 'Abstand zwischen dem Inhalt und dem Rand dieser Liste. Für den Timer gibt es das in der Kategorie „Timer“.',
   titleSize: 'Lass einen Titel leer, dann verschwindet er samt Punkten oder Bild und die Liste wird kleiner.',
-  footSize: 'Platzhalter für die Liste: {erledigt}, {gesamt}, {offen}, {prozent}. Für den Tag: {tagErledigt}, {tagGesamt}, {tagProzent}. Der Tag zählt auch, was mit !hide entfernt wurde. Sind beide Felder einer Zeile leer, verschwindet sie.',
+  footSize: 'Platzhalter: {erledigt}, {gesamt}, {offen}, {prozent}. Bei „Alle“ zählt auch, was heute (ab 6 Uhr) erledigt und mit !hide entfernt wurde, bei „Nur Sichtbare“ nur, was in der Liste steht. Der Ladebalken zählt genauso. Sind beide Textfelder leer, verschwindet die Zeile.',
   titleFontCustom: '„Wie allgemein“ nimmt die Schriftart aus der Kategorie „Schrift“.',
   fontCustom: 'Gilt für den Timer und für Listen ohne eigene Schriftart. Unter „Eigene …“ geht der Name einer Schrift aus Google Fonts oder einer, die auf deinem PC installiert ist.',
   shadowSize: 'Schatten der Schrift in beiden Listen und im Timer. 0 % schaltet ihn aus.',
@@ -143,8 +159,9 @@ const listGroups = chat => ({
     ['barShape','Form','select','solid', [['solid','Durchgehend'], ['segments','Einzelne Stücke'], ['stripes','Gestreift']]],
     ['barH','Dicke','range',6,2,40], ['barW','Länge','range',100,20,100], ['barAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
     ['barRadius','Eckenrundung','range',3,0,20], ['barText','Texte','select','below', [['below','Unter dem Balken'], ['above','Über dem Balken']]],
+    ['showDay','Fortschritt','select','visible', [['all','Alle (auch mit !hide entfernte)'], ['visible','Nur Sichtbare']]],
     ['footLeft','Links','text','{erledigt} of {gesamt}'], ['footRight','Rechts','text','{prozent}%'],
-    ['showDay','Tageszeile anzeigen','checkbox',false], ['dayLeft','Heute links','text','Today: {tagErledigt} of {tagGesamt}'], ['dayRight','Heute rechts','text','{tagProzent}%'], ['footSize','Schriftgröße','range',12,8,30]],
+    ['footSize','Schriftgröße','range',12,8,30]],
   'Größe': [['width','Breite','range',362,250,900], ['maxH','Max. Höhe','range',600,250,1500],
     ['radius','Eckenrundung','range',24,0,50], ['font','Schriftgröße','range',15,10,40], ['rowGap','Zeilenabstand','range',8,0,40],
     ['padMode','Abstand zum Rand','select','sides', padModes],
@@ -386,6 +403,20 @@ const commands = [['task','!task','alle'], ['done','!done','alle'], ['del','!del
   ['timerplay','!timerplay','mod'], ['timerpause','!timerpause','mod'], ['timerskip','!timerskip','mod'], ['timerlang','!timerlang','mod'], ['timerreset','!timerreset','mod'], ['timer','!timer (Zeiten)','mod']];
 const roles = [['alle','Alle'], ['mod','Moderator'], ['vip','VIP'], ['abo','Abonnent'], ['streamer','Streamer']];
 const commandInputs = {};
+// Erklärung zu jedem Befehl
+const commandHelp = {
+  task: 'Legt eine Aufgabe an. Mehrere auf einmal mit Komma trennen.\nz. B. !task Spülen, Wäsche machen',
+  done: 'Hakt eigene Aufgaben als erledigt ab, per Nummer oder Text.\nz. B. !done 2 · !done Spülen · !done alle',
+  del: 'Löscht eigene Aufgaben, ohne sie als erledigt zu zählen.\nz. B. !del 2 · !del Spülen · !del alle',
+  hide: 'Blendet erledigte Aufgaben aus und entfernt sie aus dem Archiv. Zuschauer leeren nur die Chat-Liste.\nStreamer: !hide (eigene) · !hide chat · !hide all',
+  reset: 'Löscht alle Aufgabenlisten, das Archiv und den Tageszähler. Alle außer dem Streamer müssen „!clear ja“ schreiben.',
+  timerplay: 'Startet die nächste Phase oder setzt den angehaltenen Timer fort.',
+  timerpause: 'Hält den Timer an.',
+  timerskip: 'Springt zur nächsten Phase, ohne sie zu starten.',
+  timerlang: 'Wechselt einmalig zur langen Pause, ohne sie zu starten. Geht auch, wenn lange Pausen aus sind.',
+  timerreset: 'Setzt den Timer zurück.',
+  timer: 'Ändert die Zeiten von Arbeitsphase, Pause und langer Pause.\n\n!timer arbeit 1h 30m\nmit h, m, s: 1 Stunde 30 Minuten\n\n!timer pause 7:30\nMinuten:Sekunden: 7 Minuten 30 Sekunden\n\n!timer lang 20\nnur eine Zahl = Minuten: 20 Minuten\n\n!timer lang an / aus\nschaltet lange Pausen ein oder aus'
+};
 {
   const section = makeSection('Befehle');
   const hint = document.createElement('p'); hint.className = 'hint';
@@ -400,7 +431,16 @@ const commandInputs = {};
   const parts = {tasks: makeSection('Aufgaben', section, 'Befehle/Aufgaben'), timer: makeSection('Timer', section, 'Befehle/Timer')};
   for (const [key, label, def] of commands){
     const set = document.createElement('fieldset'), legend = document.createElement('legend');
-    legend.textContent = label; set.append(legend); parts[key.startsWith('timer') ? 'timer' : 'tasks'].append(set);
+    legend.textContent = label; set.append(legend);
+    // Das ⓘ klappt die Erklärung darunter auf
+    const help = document.createElement('div'); help.className = 'cmdhelp'; help.id = 'hilfe-' + key;
+    help.textContent = commandHelp[key]; help.hidden = true;
+    const info = document.createElement('button'); info.type = 'button'; info.className = 'info'; info.textContent = 'i';
+    info.setAttribute('aria-label', 'Was macht ' + label + '?');
+    info.setAttribute('aria-controls', help.id); info.setAttribute('aria-expanded', 'false');
+    info.onclick = () => { help.hidden = !help.hidden; info.setAttribute('aria-expanded', String(!help.hidden)); };
+    legend.append(info); set.append(help);
+    parts[key.startsWith('timer') ? 'timer' : 'tasks'].append(set);
     const c = commandInputs[key] = {roles:{}};
     for (const [role, text] of roles) c.roles[role] = check(set, text, 'chip');
     c.reply = check(set, 'Bot bestätigt im Chat', 'reply');
@@ -475,7 +515,7 @@ function fitPreview(c = current()){
   const stacked = document.getElementById('stacked').checked;
   const needed = Math.max(stacked ? Math.max(c.s_width, c.c_width) + 16 : c.s_width + c.c_width + 33, c.tWidth + 16); // 8 px Rand außen, 17 px zwischen den Listen
   // Streamer-Liste in der Vorschau: Rand, Titel, drei Aufgaben, Balken mit Texten
-  const small = Math.min(c.s_maxH, c.s_padTop + c.s_padBottom + c.s_titleSize * 2 + 3 * (c.s_font * 1.4 + c.s_rowGap) + 70 + c.s_barH + c.s_footSize * (c.s_showDay ? 3 : 1.5));
+  const small = Math.min(c.s_maxH, c.s_padTop + c.s_padBottom + c.s_titleSize * 2 + 3 * (c.s_font * 1.4 + c.s_rowGap) + 70 + c.s_barH + c.s_footSize * 1.5);
   const high = timerHeight + c.c_maxH + 33 + (stacked ? small + 17 : 0); // die Chat-Liste ist in der Vorschau immer voll
   const scale = Math.min(1, stage.clientWidth / needed, stage.clientHeight / high);
   frame.style.width = stage.clientWidth / scale + 'px';
@@ -520,8 +560,7 @@ function update(){
     row(p + 'iconSize', icon === 'image');
     titleImages[p].box.hidden = icon !== 'image';
     // Ladebalken
-    const day = on('showDay'), texts = [value('footLeft'), value('footRight'), ...(day ? [value('dayLeft'), value('dayRight')] : [])].some(s => s.trim());
-    row(p + 'dayLeft', day); row(p + 'dayRight', day);
+    const texts = [value('footLeft'), value('footRight')].some(s => s.trim());
     only(p + 'footSize', texts); row(p + 'barText', texts);
     row(p + 'barAlign', Number(value('barW')) < 100); // bei voller Länge gibt es nichts auszurichten
     row(p + 'scrollPause', value('scrollMode') === 'pause');
@@ -567,6 +606,9 @@ function upgrade(s){
     const from = {...names[key.slice(0, 2)], titleFont:'fontTitle', titleFontCustom:'fontTitleCustom'}[base(key)] || base(key);
     if (s[from] !== undefined) s[key] = s[from];
   }
+  // Früher gab es eine eigene Tageszeile mit Häkchen
+  for (const key of ['s_showDay','c_showDay'])
+    if (s[key] !== undefined) s[key] = s[key] === true || s[key] === 'all' ? 'all' : 'visible';
   return s;
 }
 function fill(s){
@@ -802,6 +844,7 @@ function installUpdate(){
   if (ws.readyState !== WebSocket.OPEN) return updateFailed('Keine Verbindung zu Streamer.bot.');
   // file:///C:/Stream/todo-editor.html -> C:\Stream
   const folder = decodeURIComponent(location.pathname).replace(/^\/(?=[a-z]:)/i, '').replace(/\/[^/]*$/, '').replace(/\//g, '\\');
+  store('todo-news-version', version);
   updateButton.disabled = true; updateButton.textContent = 'Wird installiert …';
   updateTimeout = setTimeout(() => updateFailed('Streamer.bot hat nicht geantwortet. Ist „Todo Update“ kompiliert?'), 60000);
   ws.send(JSON.stringify({request:'DoAction', id:'update', action:{name:'Todo Update'}, args:{updateOrdner: folder}}));
@@ -814,9 +857,45 @@ function updateFailed(text){
   updateInfo.append(error);
 }
 
+// ===== Pop-up nach einem Update =====
+function stored(key){ try { return localStorage.getItem(key); } catch { return null; } }
+function store(key, value){ try { localStorage.setItem(key, value); } catch {} }
+async function showNews(){
+  const seen = stored('todo-news-version');
+  if (seen && !newer(version, seen)) return;
+  let info = null;
+  try {
+    const r = await fetch(repo + 'version.json?t=' + Date.now(), {cache:'no-store'});
+    if (r.ok) info = await r.json();
+  } catch {}
+  // ohne Internet oder solange GitHub noch die alte Liste liefert: beim nächsten Öffnen noch einmal
+  if (!info?.version || newer(version, info.version)) return;
+  // Ohne gemerkte Version (erstes Öffnen) nur die Neuerungen dieser Version
+  const steps = (info.verlauf || []).filter(s => !newer(s.version, version) && (seen ? newer(s.version, seen) : !newer(version, s.version)))
+    .sort((a, b) => newer(a.version, b.version) ? -1 : 1); // neueste zuerst
+  store('todo-news-version', version);
+  if (!steps.length) return;
+  const sections = steps.map(s => ['Version ' + s.version, s.neu || []]);
+  const scripts = [...new Set(steps.flatMap(s => s.scripts || []))];
+  const box = document.getElementById('newstext');
+  for (const [title, items] of sections){
+    const h = document.createElement('h3'), list = document.createElement('ul');
+    h.textContent = title;
+    for (const text of items){ const li = document.createElement('li'); li.textContent = text; list.append(li); }
+    box.append(h, list);
+  }
+  if (scripts.length){
+    const p = document.createElement('p');
+    p.textContent = 'In Streamer.bot noch ersetzen: ' + scripts.join(', ');
+    box.append(p);
+  }
+  document.getElementById('news').showModal();
+}
+
 showValues();
 connect();
 checkUpdate();
+showNews();
 </script>
 </body>
 </html>

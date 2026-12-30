@@ -1,6 +1,15 @@
 {
-  "version": "1.4.6",
+  "version": "1.5",
   "verlauf": [
+    {
+      "version": "1.5",
+      "neu": [
+        "Befehle: Ein Klick auf das ⓘ zeigt, was der Befehl macht",
+        "Unter dem Ladebalken steht nur noch eine Zeile. Unter „Ladebalken“ wählst du bei „Fortschritt“, ob alle Aufgaben zählen (auch mit !hide entfernte) oder nur die sichtbaren. Die frühere Tageszeile entfällt",
+        "Nach jedem Update zeigt ein Fenster, was sich geändert hat"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.4.6",
       "neu": [
