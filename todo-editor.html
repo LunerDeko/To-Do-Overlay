@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.1">
+<meta name="todo-version" content="1.5.2">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -101,10 +101,33 @@
   .controls button:nth-child(5){grid-column:1 / -1}
   .soundtitle{margin-top:8px; font-size:13px; font-weight:600}
   .controls button, button.small{margin:0; padding:7px; font-size:13px}
+  #searchbar{position:sticky; top:-16px; z-index:6; margin:-16px 0 10px; padding:16px 0 4px; background:inherit}
+  #searchbar input{width:100%; box-sizing:border-box; padding:9px 11px; background:var(--field); color:#eee; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:14px}
+  #searchbar input:focus{outline:2px solid var(--accent); outline-offset:-1px}
+  #suggest{list-style:none; margin:4px 0 0; padding:4px; background:#262533; border:1px solid var(--accent); border-radius:10px}
+  #suggest li{padding:6px 8px; border-radius:6px; cursor:pointer; font-size:13px; color:#eee}
+  #suggest li small{display:block; font-size:11px; color:#a9a6c0}
+  #suggest li[aria-selected=true], #suggest li:hover{background:var(--field)}
+  #searchinfo{margin:6px 2px 0; font-size:12px; color:#a9a6c0}
+  #suggest[hidden], #searchinfo[hidden]{display:none}
+  aside .nomatch{display:none !important}
+  #pending{margin:0 0 12px; padding:10px 12px; background:#3a2f1c; border:2px solid #ffcf7a; border-radius:12px; font-size:12px; color:#f4ead8}
+  #pending[hidden]{display:none}
+  #pending h3{margin:0 0 4px; font-size:14px; color:#ffcf7a}
+  #pending p{margin:0 0 4px}
+  #pending .script, #scripts .script.open{border-top:1px solid #ffcf7a55}
+  #scripts .script.open b{color:#ffcf7a}
+  #pending button{background:var(--field)}
 </style>
 </head>
 <body>
 <aside>
+  <div id="searchbar">
+    <input id="search" type="search" placeholder="Einstellung suchen …" autocomplete="off" spellcheck="false" role="combobox" aria-label="Einstellung suchen" aria-controls="suggest" aria-expanded="false">
+    <ul id="suggest" role="listbox" aria-label="Vorschläge" hidden></ul>
+    <p id="searchinfo" hidden></p>
+  </div>
+  <div id="pending" role="status" hidden></div>
   <div id="fields"></div>
   <button id="save">Speichern</button>
   <button id="setdefault" class="second">Als Standard setzen</button>
@@ -168,7 +191,8 @@ const listGroups = chat => ({
     ['padTop','Oben','range',42,0,100], ['padBottom','Unten','range',34,0,100], ['padLeft','Links','range',42,0,100], ['padRight','Rechts','range',42,0,100]],
   'Schriftart': [['listFont','Liste','select','same',fontOrSame], ['listFontCustom','Name der Schrift','text',''],
     ['titleFont','Titel','select','same',fontOrSame], ['titleFontCustom','Name der Schrift','text','']],
-  'Texte und Scrollen': [...(chat ? [['maxName','Max. Zeichen Name','range',14,3,40]] : []), ['maxTask','Max. Zeichen Aufgabe','range',40,5,200],
+  'Texte und Scrollen': [['numbers','Nummern','select','after', chat ? [['after','Hinter dem Namen'], ['before','Vor dem Namen'], ['off','Aus']] : [['after','An'], ['off','Aus']]],
+    ...(chat ? [['layout','Anordnung','select','compact', [['compact','Kompakt'], ['columns','Geordnet']]], ['maxName','Max. Zeichen Name','range',14,3,40]] : []), ['maxTask','Max. Zeichen Aufgabe','range',40,5,200],
     ['scrollMode','Lange Listen','select','loop', [['loop','Durchscrollen'], ['pause','Am Ende pausieren']]], ['speed','Scrolltempo','range',25,5,100], ['scrollPause','Pause','range',3,1,30], ['grow','Wachstumsdauer','range',1200,0,4000]]
 });
 const lists = {s_:'Streamer-Liste', c_:'Chat-Liste'};
@@ -262,13 +286,14 @@ for (const s of sounds){
 }
 const fields = document.getElementById('fields'), frame = document.getElementById('preview'), status = document.getElementById('status');
 
+let searching = false; // während der Suche klappt sie die Kategorien selbst auf
 function makeSection(title, parent = fields, id = title){
   // Einklappbare Kategorie; der Browser merkt sich, was offen war
   const section = document.createElement('details');
   const head = document.createElement('summary'); head.textContent = title;
   section.append(head); parent.append(section);
   try { section.open = localStorage.getItem('todo-editor-' + id) === '1'; } catch {}
-  section.ontoggle = () => { try { localStorage.setItem('todo-editor-' + id, section.open ? '1' : '0'); } catch {} };
+  section.ontoggle = () => { if (searching) return; try { localStorage.setItem('todo-editor-' + id, section.open ? '1' : '0'); } catch {} };
   return section;
 }
 
@@ -357,7 +382,9 @@ for (const [prefix, name] of Object.entries(lists)){
   const copy = document.createElement('button'); copy.className = 'second small'; copy.textContent = 'Aussehen der ' + lists[other] + ' übernehmen';
   copy.onclick = () => {
     const from = current();
-    fill(Object.fromEntries(Object.keys(from).filter(k => k.startsWith(other) && k !== other + 'title').map(k => [prefix + base(k), from[k]])));
+    const taken = Object.fromEntries(Object.keys(from).filter(k => k.startsWith(other) && k !== other + 'title').map(k => [prefix + base(k), from[k]]));
+    if (taken.s_numbers === 'before') taken.s_numbers = 'after'; // die Streamer-Liste hat keine Namen
+    fill(taken);
     status.textContent = 'Zum Übernehmen noch speichern.';
   };
   section.append(copy);
@@ -480,6 +507,123 @@ for (const [text, command] of [['Start','start'], ['Anhalten','stop'], ['Phase �
 const waitHint = document.createElement('p'); waitHint.className = 'hint';
 waitHint.textContent = 'Am Ende einer Phase kommt der Signalton. Die nächste startet erst mit „Start“ oder !timerplay.';
 [...fields.children].find(s => s.firstChild.textContent === 'Timer').firstChild.after(controls, waitHint);
+
+// ===== Suche über alle Einstellungen =====
+const searchBox = document.getElementById('search'), suggestList = document.getElementById('suggest'), searchInfo = document.getElementById('searchinfo');
+// andere Wörter, die man dafür eintippen könnte
+const synonyms = {sound:'ton', audio:'ton', musik:'ton', font:'schrift', padding:'abstand', margin:'abstand', transparenz:'deckkraft', durchsichtig:'deckkraft',
+  rechte:'befehle', berechtigung:'befehle', command:'befehle', progress:'ladebalken', fortschrittsbalken:'ladebalken', logo:'bild', icon:'zeichen', herz:'form', pomodoro:'timer'};
+const norm = text => text.toLowerCase().replace(/ä|ae/g, 'a').replace(/ö|oe/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/\s+/g, ' ').trim();
+// Ein Eintrag ist ein Feld samt Hinweis und allem, was dazugehört
+function searchItems(section = fields, path = [], out = []){
+  let item = null;
+  for (const el of section.children){
+    if (el.tagName === 'SUMMARY') continue;
+    if (el.tagName === 'DETAILS'){ searchItems(el, [...path, el.firstChild.textContent], out); item = null; continue; }
+    if (el.matches('label, fieldset, button, .controls')){
+      const name = el.matches('fieldset') ? el.querySelector('legend').firstChild.textContent
+        : el.matches('.controls') ? 'Timer bedienen' : el.matches('label') ? el.firstChild.textContent : el.textContent;
+      out.push(item = {name:name.trim(), path, els:[el]});
+    } else if (item) item.els.push(el);
+    else el.classList.toggle('nomatch', searching); // Einleitung der Kategorie
+  }
+  return out;
+}
+function typos(a, b){ // Anzahl der Tippfehler zwischen zwei Wörtern
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++){
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length];
+}
+// Treffer: stark = im Namen oder in der Kategorie (auch mit Tippfehler), schwach = nur in Hinweis oder Auswahl
+function search(query){
+  const words = norm(query).split(' ').filter(Boolean);
+  const found = searchItems().map(item => {
+    const name = norm(item.name), path = norm(item.path.join(' '));
+    const rest = ' ' + norm(item.els.map(e => [...e.querySelectorAll('option, p, span, button, legend, div')].map(x => x.textContent).concat(e.matches('p, button') ? e.textContent : []).join(' ')).join(' '));
+    const near = (name + ' ' + path).split(/[^a-z0-9!]+/);
+    let score = 0, strong = true;
+    for (const typed of words){
+      const hit = [typed, synonyms[typed]].filter(Boolean).map(w => {
+        if (name.includes(w)) return name.startsWith(w) ? 5 : 4;
+        if (path.includes(w)) return 3;
+        const allowed = w.length >= 7 ? 2 : w.length >= 4 ? 1 : 0; // Anfang des Wortes reicht, damit es schon beim Tippen passt
+        if (allowed && near.some(n => Math.min(typos(w, n), typos(w, n.slice(0, w.length))) <= allowed)) return 2;
+        return w.length >= 3 && (rest.includes(' ' + w) || rest.includes('!' + w)) ? 1 : 0;
+      });
+      const best = Math.max(...hit);
+      if (!best) return null;
+      if (best === 1) strong = false;
+      score += best;
+    }
+    return {...item, score: item.els[0].matches('button') ? score - .5 : score, strong}; // Einstellungen vor Knöpfen
+  }).filter(Boolean);
+  const strong = found.filter(f => f.strong);
+  return (strong.length ? strong : found).sort((a, b) => b.score - a.score);
+}
+let openBefore = null, picked = null;
+function showSearch(){
+  const query = searchBox.value.trim(), sections = [...fields.querySelectorAll('details')];
+  const active = !!query;
+  if (active && !searching) openBefore = sections.map(s => s.open);
+  if (!active && searching) sections.forEach((s, i) => s.open = openBefore[i]);
+  searching = active;
+  const results = active ? (picked ? [picked] : search(query)) : [];
+  const shown = new Set(results.map(r => r.els[0]));
+  for (const item of searchItems()) for (const el of item.els) el.classList.toggle('nomatch', active && !shown.has(item.els[0]));
+  for (const s of sections.reverse()){ // erst die inneren, damit die äußeren sie mitzählen
+    const has = [...shown].some(el => s.contains(el) && !el.hidden);
+    s.classList.toggle('nomatch', active && !has);
+    if (active && has) s.open = true;
+  }
+  document.getElementById('update').classList.toggle('nomatch', active);
+  const hidden = results.every(r => r.els[0].hidden) ? results : []; // nur melden, wenn sonst nichts zu sehen wäre
+  searchInfo.textContent = !active ? '' : !results.length ? 'Nichts gefunden. Versuch es mit einem anderen Wort, z. B. „Farbe“, „Größe“ oder „Timer“.'
+    : hidden.length ? 'Erst sichtbar, wenn die zugehörige Option eingeschaltet ist: ' + [...new Set(hidden.map(r => r.name))].join(', ') : '';
+  searchInfo.hidden = !searchInfo.textContent;
+}
+let suggestions = [], marked = -1;
+function showSuggestions(list){
+  suggestions = list.slice(0, 6); marked = -1;
+  suggestList.replaceChildren(...suggestions.map((r, i) => {
+    const li = document.createElement('li'), where = document.createElement('small');
+    li.id = 'vorschlag-' + i; li.setAttribute('role', 'option'); li.textContent = r.name;
+    where.textContent = r.path.join(' › '); li.append(where);
+    li.onmousedown = e => { e.preventDefault(); choose(i); }; // vor dem Verlassen des Felds
+    return li;
+  }));
+  suggestList.hidden = !suggestions.length;
+  searchBox.setAttribute('aria-expanded', String(!suggestList.hidden));
+  searchBox.removeAttribute('aria-activedescendant');
+}
+function choose(i){
+  picked = suggestions[i];
+  searchBox.value = picked.name;
+  showSuggestions([]); showSearch();
+  picked.els[0].scrollIntoView({block:'center'});
+}
+searchBox.oninput = () => { picked = null; showSearch(); showSuggestions(searchBox.value.trim() ? search(searchBox.value) : []); };
+searchBox.onkeydown = e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    if (!suggestions.length) return;
+    e.preventDefault();
+    marked = marked < 0 && e.key === 'ArrowUp' ? suggestions.length - 1 : (marked + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length;
+    [...suggestList.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === marked)));
+    searchBox.setAttribute('aria-activedescendant', 'vorschlag-' + marked);
+  } else if (e.key === 'Enter'){
+    if (marked >= 0) choose(marked); else showSuggestions([]);
+  } else if (e.key === 'Escape'){
+    e.preventDefault();
+    if (!suggestList.hidden) return showSuggestions([]);
+    searchBox.value = ''; picked = null; showSearch();
+  }
+};
+searchBox.onblur = () => showSuggestions([]);
+// Wird im Treffer etwas umgeschaltet, erscheinen oder verschwinden Felder
+fields.addEventListener('change', () => { if (searching) showSearch(); });
 
 const current = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) =>
   [k, i.seconds ? i.seconds : i.type === 'checkbox' ? i.checked : i.type === 'range' ? Math.min(Number(i.max), Math.max(Number(i.min), Number(i.value))) : i.value]));
@@ -797,8 +941,11 @@ async function checkUpdate(){
 // ===== C#-Scripts: Streamer.bot kann sie nur von Hand ersetzen, der Editor liefert den Code dafür =====
 function openScripts(){ try { return JSON.parse(localStorage.getItem('todo-scripts-offen')) || []; } catch { return []; } }
 function setOpenScripts(names){ try { localStorage.setItem('todo-scripts-offen', JSON.stringify([...new Set(names)])); } catch {} }
+let scriptList = [];
 function showScripts(list){
-  const box = document.getElementById('scripts');
+  scriptList = list;
+  const box = document.getElementById('scripts'), pending = document.getElementById('pending');
+  pending.hidden = true; pending.replaceChildren();
   if (!list.length) return box.replaceChildren();
   const row = (s, open) => {
     const text = document.createElement('div'), name = document.createElement('b');
@@ -810,17 +957,23 @@ function showScripts(list){
     acts.append(copy);
     if (open){
       const done = document.createElement('button'); done.className = 'second'; done.textContent = 'Erledigt';
+      done.title = 'Ich habe den Code in Streamer.bot ersetzt';
       done.onclick = () => { setOpenScripts(openScripts().filter(n => n !== s.datei)); showScripts(list); };
       acts.append(done);
     }
-    const r = document.createElement('div'); r.className = 'script'; r.append(text, acts);
+    const r = document.createElement('div'); r.className = !open && openScripts().includes(s.datei) ? 'script open' : 'script'; r.append(text, acts);
     return r;
   };
   const open = list.filter(s => openScripts().includes(s.datei));
   const all = document.createElement('details'), head = document.createElement('summary');
   head.textContent = 'Alle C#-Scripts'; all.open = !!box.querySelector('details')?.open;
   all.append(head, line('Code kopieren, in Streamer.bot in der passenden Action den ganzen Code ersetzen und auf „Compile“ klicken. Meldet er eine fehlende Referenz, vorher „Find Refs“ anklicken.'), ...list.map(s => row(s)));
-  box.replaceChildren(...(open.length ? [line('Noch in Streamer.bot ersetzen:', 'warn'), ...open.map(s => row(s, true))] : []), all);
+  box.replaceChildren(all);
+  // Was noch ersetzt werden muss, steht hervorgehoben ganz oben, bis man es mit „Erledigt“ bestätigt
+  if (!open.length) return;
+  const title = document.createElement('h3'); title.textContent = 'Noch in Streamer.bot ersetzen';
+  pending.append(title, line('Code kopieren, in der Action ersetzen, „Compile“ klicken und dann mit „Erledigt“ bestätigen.'), ...open.map(s => row(s, true)));
+  pending.hidden = false;
 }
 async function copyScript(file, button){
   let text = 'Fehler';
@@ -877,6 +1030,11 @@ async function showNews(){
     .sort((a, b) => newer(a.version, b.version) ? -1 : 1); // neueste zuerst
   store('todo-news-version', version);
   if (!steps.length) return;
+  // Auch ohne „Update installieren“ (Dateien von Hand ersetzt) die Scripts vormerken
+  if (seen){
+    setOpenScripts([...openScripts(), ...steps.flatMap(s => s.scripts || [])]);
+    showScripts(info.scripts || scriptList);
+  }
   const sections = steps.map(s => ['Version ' + s.version, s.neu || []]);
   const scripts = [...new Set(steps.flatMap(s => s.scripts || []))];
   const box = document.getElementById('newstext');

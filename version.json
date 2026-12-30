@@ -1,6 +1,16 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "verlauf": [
+    {
+      "version": "1.5.2",
+      "neu": [
+        "Suchleiste im Editor: findet Einstellungen und macht Vorschläge",
+        "Nummern lassen sich ausschalten und in der Chat-Liste vor oder hinter den Namen stellen (unter „Texte und Scrollen“)",
+        "Chat-Liste: neue Anordnung „Geordnet“, Nummern, Namen und Aufgaben stehen in Spalten",
+        "Scripts, die du in Streamer.bot ersetzen musst, bleiben oben hervorgehoben, bis du sie mit „Erledigt“ bestätigst"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.5.1",
       "neu": [

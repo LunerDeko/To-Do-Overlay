@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.1">
+<meta name="todo-version" content="1.5.2">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -44,6 +44,9 @@
   .task{overflow:hidden;text-overflow:ellipsis;min-width:0}
   .done .task{text-decoration:line-through;opacity:.5}
   .done .name{opacity:.5}
+  /* „Geordnet“: Nummer, Name und Aufgabe stehen in Spalten, die Breiten misst alignColumns */
+  .columns .name{min-width:var(--nameW)}
+  .columns .num{min-width:var(--numW);text-align:right}
   .gap{height:18px}
   .emote{height:1.4em;vertical-align:middle;margin:-.25em 0}
   .done .emote{opacity:.5}
@@ -194,22 +197,37 @@ function fileUrl(path){
 
 function span(cls, text){ const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; }
 
-// Nummeriert werden nur offene Aufgaben, je Person neu ab 1
+// Nummeriert werden nur offene Aufgaben, je Person neu ab 1. Die Nummern lassen sich ausschalten
+// und in der Chat-Liste vor oder hinter den Namen stellen
 function rows(b, tasks, user, color){
   let n = 0;
+  const numbers = own(b, 'numbers') || 'after', columns = user !== null && own(b, 'layout') === 'columns';
   return tasks.map(t => {
     const r = document.createElement('div');
     r.className = 'row' + (t.done ? ' done' : '');
+    let name = null, num = null;
     if (user !== null){
-      const name = span('name', cut(user, own(b, 'maxName')));
+      name = span('name', cut(user, own(b, 'maxName')));
       if (/^#[0-9a-f]{6}$/i.test(color || '')) name.style.color = color; // eigene Farbe der Person
-      r.append(name);
     }
-    if (!t.done) r.append(span('num', (++n) + '.'));
-    r.append(taskSpan(t.text, own(b, 'maxTask')));
+    if (!t.done) n++;
+    // In Spalten behält auch Erledigtes den leeren Platz der Nummer, sonst verrutscht die Zeile
+    if (numbers !== 'off' && (!t.done || columns)) num = span('num', t.done ? '' : n + '.');
+    r.append(...(numbers === 'before' ? [num, name] : [name, num]).filter(Boolean), taskSpan(t.text, own(b, 'maxTask')));
     return r;
   });
 }
+
+// So breit wie der längste Name und die längste Nummer
+function alignColumns(b){
+  const columns = b.key !== 'streamer' && own(b, 'layout') === 'columns';
+  b.el.classList.toggle('columns', columns);
+  for (const [cls, variable] of [['.num','--numW'], ['.name','--nameW']]){
+    b.el.style.removeProperty(variable);
+    if (columns) b.el.style.setProperty(variable, Math.max(0, ...[...b.inner.querySelectorAll(cls)].map(e => e.offsetWidth)) + 'px');
+  }
+}
+document.fonts.addEventListener('loadingdone', () => boxes.forEach(alignColumns)); // neue Schrift, neue Breiten
 
 // Titel mit drei Punkten, eigenem Bild oder nichts. Nur neu aufbauen, wenn sich etwas ändert, sonst ruckeln GIFs
 let titleImages = {s_:'', c_:''}; // Pfade, kommen mit dem Timer-Stand von Streamer.bot
@@ -362,6 +380,7 @@ function render(){
     b.view.style.display = all.length ? '' : 'none';
     b.el.querySelector('h1').style.marginBottom = all.length || barTop ? '0' : '45px';
     b.inner.replaceChildren(list);
+    alignColumns(b);
     const visibleDone = all.filter(t => t.done).length, open = all.length - visibleDone;
     // Fortschritt „Alle“: heute Erledigtes zählt auch nach !hide. „Nur Sichtbare“: nur, was in der Liste steht
     const mode = own(b, 'showDay'), everything = (mode === 'all' || mode === true) && data.tag;
