@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.2">
+<meta name="todo-version" content="1.5.3">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -47,6 +47,10 @@
   /* „Geordnet“: Nummer, Name und Aufgabe stehen in Spalten, die Breiten misst alignColumns */
   .columns .name{min-width:var(--nameW)}
   .columns .num{min-width:var(--numW);text-align:right}
+  /* Sortiert nach Personen: der Name als Überschrift, darunter die nummerierten Aufgaben */
+  .head{padding:calc(var(--rowGap,8px) / 2 + 4px) 0 calc(var(--rowGap,8px) / 2);font-size:var(--font);font-weight:900;color:var(--nameColor);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head:first-child{padding-top:0}
+  .grouped .num{min-width:var(--numW);text-align:right}
   .gap{height:18px}
   .emote{height:1.4em;vertical-align:middle;margin:-.25em 0}
   .done .emote{opacity:.5}
@@ -55,7 +59,7 @@
   .seg{flex:1;border-radius:var(--barRadius,3px);background:var(--track);overflow:hidden}
   .fill{height:100%;width:0;background:var(--bar);transition:width .4s}
   .stripes .fill{background-image:repeating-linear-gradient(45deg,var(--stripe,#dd977d) 0 6px,transparent 6px 12px)}
-  .foot{display:flex;justify-content:space-between;gap:12px;font-size:var(--footSize,12px);font-weight:900;flex:none}
+  .foot{font-family:var(--footFamily,var(--family,Nunito)),Nunito,"Segoe UI",sans-serif;display:flex;justify-content:space-between;gap:12px;font-size:var(--footSize,12px);font-weight:900;flex:none}
   .bartop .view{margin:16px 0 0}
   .count{color:var(--count)} .percent{color:var(--percent)}
 
@@ -199,6 +203,15 @@ function span(cls, text){ const s = document.createElement('span'); s.className 
 
 // Nummeriert werden nur offene Aufgaben, je Person neu ab 1. Die Nummern lassen sich ausschalten
 // und in der Chat-Liste vor oder hinter den Namen stellen
+// Nach Person oder alphabetisch sortiert steht der Name auf Wunsch nur einmal als Überschrift, sonst in jeder Zeile
+const grouped = b => b.key === 'chat' && (style.sort === 'person' || style.sort === 'name') && own(b, 'nameMode') !== 'line';
+function heading(b, user, color){
+  const h = document.createElement('div');
+  h.className = 'head';
+  h.textContent = cut(user, own(b, 'maxName'));
+  if (/^#[0-9a-f]{6}$/i.test(color || '')) h.style.color = color;
+  return h;
+}
 function rows(b, tasks, user, color){
   let n = 0;
   const numbers = own(b, 'numbers') || 'after', columns = user !== null && own(b, 'layout') === 'columns';
@@ -211,8 +224,8 @@ function rows(b, tasks, user, color){
       if (/^#[0-9a-f]{6}$/i.test(color || '')) name.style.color = color; // eigene Farbe der Person
     }
     if (!t.done) n++;
-    // In Spalten behält auch Erledigtes den leeren Platz der Nummer, sonst verrutscht die Zeile
-    if (numbers !== 'off' && (!t.done || columns)) num = span('num', t.done ? '' : n + '.');
+    // In Spalten und unter Überschriften behält auch Erledigtes den leeren Platz der Nummer, sonst verrutscht die Zeile
+    if (numbers !== 'off' && (!t.done || columns || grouped(b))) num = span('num', t.done ? '' : n + '.');
     r.append(...(numbers === 'before' ? [num, name] : [name, num]).filter(Boolean), taskSpan(t.text, own(b, 'maxTask')));
     return r;
   });
@@ -220,11 +233,12 @@ function rows(b, tasks, user, color){
 
 // So breit wie der längste Name und die längste Nummer
 function alignColumns(b){
-  const columns = b.key !== 'streamer' && own(b, 'layout') === 'columns';
+  const group = grouped(b), columns = !group && b.key !== 'streamer' && own(b, 'layout') === 'columns';
   b.el.classList.toggle('columns', columns);
+  b.el.classList.toggle('grouped', group);
   for (const [cls, variable] of [['.num','--numW'], ['.name','--nameW']]){
     b.el.style.removeProperty(variable);
-    if (columns) b.el.style.setProperty(variable, Math.max(0, ...[...b.inner.querySelectorAll(cls)].map(e => e.offsetWidth)) + 'px');
+    if (columns || group && cls === '.num') b.el.style.setProperty(variable, Math.max(0, ...[...b.inner.querySelectorAll(cls)].map(e => e.offsetWidth)) + 'px');
   }
 }
 document.fonts.addEventListener('loadingdone', () => boxes.forEach(alignColumns)); // neue Schrift, neue Breiten
@@ -366,17 +380,26 @@ function render(){
     else {
       const people = [...(data.chat || [])];
       if (style.sort === 'name') people.sort((a, c) => a.user.localeCompare(c.user, 'de', {sensitivity:'base'}));
-      const entries = [];
-      for (const p of people){
-        all = all.concat(p.tasks);
-        rows(b, p.tasks, p.user, p.color).forEach((row, i) => entries.push({row, since:p.tasks[i].seit || 0}));
+      if (grouped(b)){
+        // Je Person: Überschrift, offene Aufgaben, darunter ihre erledigten
+        for (const p of people){
+          if (!p.tasks.length) continue;
+          all = all.concat(p.tasks);
+          const own = rows(b, p.tasks, null).sort((a, c) => a.classList.contains('done') - c.classList.contains('done'));
+          list.append(heading(b, p.user, p.color), ...own);
+        }
+      } else {
+        const entries = [];
+        for (const p of people){
+          all = all.concat(p.tasks);
+          rows(b, p.tasks, p.user, p.color).forEach((row, i) => entries.push({row, since:p.tasks[i].seit || 0}));
+        }
+        if (style.sort === 'time') entries.sort((a, c) => a.since - c.since);
+        list.append(...entries.map(e => e.row));
       }
-      // 'person' = Reihenfolge lassen: wer zuerst kam, steht oben
-      if (style.sort === 'time') entries.sort((a, c) => a.since - c.since);
-      list.append(...entries.map(e => e.row));
     }
     // Offene oben, erledigte unten (Reihenfolge innerhalb bleibt)
-    list.append(...list.querySelectorAll('.row.done'));
+    if (!grouped(b)) list.append(...list.querySelectorAll('.row.done'));
     b.view.style.display = all.length ? '' : 'none';
     b.el.querySelector('h1').style.marginBottom = all.length || barTop ? '0' : '45px';
     b.inner.replaceChildren(list);
@@ -606,6 +629,7 @@ function applyFonts(){
   for (const b of boxes){
     setFont(b.p + 'liste', own(b, 'listFont'), own(b, 'listFontCustom'), b.el, '--family');
     setFont(b.p + 'titel', own(b, 'titleFont'), own(b, 'titleFontCustom'), b.el, '--titleFamily');
+    setFont(b.p + 'balken', own(b, 'barFont'), own(b, 'barFontCustom'), b.el, '--footFamily');
   }
 }
 

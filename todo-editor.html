@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.2">
+<meta name="todo-version" content="1.5.3">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -162,9 +162,9 @@ const hints = {
   btnSize: 'Das Bild der laufenden Phase ist farbig und etwas größer, das andere wird in den Farben des Timers eingefärbt. Am besten sehen Bilder mit durchsichtigem Hintergrund aus. Fehlt ein Bild, bleibt dort das Standardsymbol.',
   tPadRight: 'Abstand zwischen dem Inhalt und dem Rand des Timers, unabhängig von den Listen.',
   padRight: 'Abstand zwischen dem Inhalt und dem Rand dieser Liste. Für den Timer gibt es das in der Kategorie „Timer“.',
-  titleSize: 'Lass einen Titel leer, dann verschwindet er samt Punkten oder Bild und die Liste wird kleiner.',
-  footSize: 'Platzhalter: {erledigt}, {gesamt}, {offen}, {prozent}. Bei „Alle“ zählt auch, was heute (ab 6 Uhr) erledigt und mit !hide entfernt wurde, bei „Nur Sichtbare“ nur, was in der Liste steht. Der Ladebalken zählt genauso. Sind beide Textfelder leer, verschwindet die Zeile.',
-  titleFontCustom: '„Wie allgemein“ nimmt die Schriftart aus der Kategorie „Schrift“.',
+  title: 'Lass einen Titel leer, dann verschwindet er samt Punkten oder Bild und die Liste wird kleiner.',
+  footRight: 'Platzhalter: {erledigt}, {gesamt}, {offen}, {prozent}. Bei „Alle“ zählt auch, was heute (ab 6 Uhr) erledigt und mit !hide entfernt wurde, bei „Nur Sichtbare“ nur, was in der Liste steht. Der Ladebalken zählt genauso. Sind beide Textfelder leer, verschwindet die Zeile.',
+  titleFontCustom: '„Wie allgemein“ nimmt beim Titel und Ladebalken die Schrift der Aufgaben, wenn die eine eigene hat, sonst die allgemeine.',
   fontCustom: 'Gilt für den Timer und für Listen ohne eigene Schriftart. Unter „Eigene …“ geht der Name einer Schrift aus Google Fonts oder einer, die auf deinem PC installiert ist.',
   shadowSize: 'Schatten der Schrift in beiden Listen und im Timer. 0 % schaltet ihn aus.',
   iconShadow: 'Die Farben gelten für beide Listen und den Timer. Farben für Schatten, Scrollbalken und Streifen erscheinen, sobald sie eingeschaltet sind.',
@@ -173,49 +173,59 @@ const hints = {
 };
 // Diese Einstellungen hat jede Liste für sich, die Schlüssel bekommen s_ (Streamer) oder c_ (Chat) davor
 const listGroups = chat => ({
-  'Titel': [['title','Titel','text', chat ? 'Chat To-Do' : 'My List'], ['titleAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]], ['titleSize','Schriftgröße','range',15,8,80],
+  'Titel': [['title','Titel','text', chat ? 'Chat To-Do' : 'My List'], ['titleAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
     ['titleIcon','Zeichen am Titel','select','dots', [['dots','Drei Punkte'], ['image','Eigenes Bild'], ['none','Nichts']]], ['iconSize','Bildgröße','range',24,10,80],
     ['iconPos','Position','select','left', [['left','Links vom Titel'], ['right','Rechts vom Titel'], ['both','Auf beiden Seiten']]],
     ['iconAt','Platz','select','title', [['title','Direkt am Titel'], ['edge','Am Rand der Liste']]],
     ['iconShadowA','Schatten','range',35,0,100], ['iconShadowSize','Schattengröße','range',2,1,8]],
+  'Aufgaben': [...(chat ? [['nameMode','Namen','select','heading', [['heading','Als Überschrift'], ['line','In jeder Zeile']]], ['layout','Anordnung','select','compact', [['compact','Kompakt'], ['columns','Geordnet']]]] : []),
+    ['numbers','Nummern','select','after', chat ? [['after','Hinter dem Namen'], ['before','Vor dem Namen'], ['off','Aus']] : [['after','An'], ['off','Aus']]],
+    ...(chat ? [['maxName','Max. Zeichen Name','range',14,3,40]] : []), ['maxTask','Max. Zeichen Aufgabe','range',40,5,200], ['rowGap','Zeilenabstand','range',8,0,40]],
+  'Lange Listen': [['scrollMode','Verhalten','select','loop', [['loop','Durchscrollen'], ['pause','Am Ende pausieren']]], ['speed','Scrolltempo','range',25,5,100], ['scrollPause','Wartezeit','range',3,1,30], ['grow','Wachstumsdauer','range',1200,0,4000]],
   'Ladebalken': [['barPos','Position','select','bottom', [['bottom','Unter der Liste'], ['top','Unter dem Titel']]],
     ['barShape','Form','select','solid', [['solid','Durchgehend'], ['segments','Einzelne Stücke'], ['stripes','Gestreift']]],
     ['barH','Dicke','range',6,2,40], ['barW','Länge','range',100,20,100], ['barAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
-    ['barRadius','Eckenrundung','range',3,0,20], ['barText','Texte','select','below', [['below','Unter dem Balken'], ['above','Über dem Balken']]],
+    ['barRadius','Eckenrundung Balken','range',3,0,20], ['barText','Texte','select','below', [['below','Unter dem Balken'], ['above','Über dem Balken']]],
     ['showDay','Fortschritt','select','visible', [['all','Alle (auch mit !hide entfernte)'], ['visible','Nur Sichtbare']]],
-    ['footLeft','Links','text','{erledigt} of {gesamt}'], ['footRight','Rechts','text','{prozent}%'],
-    ['footSize','Schriftgröße','range',12,8,30]],
-  'Größe': [['width','Breite','range',362,250,900], ['maxH','Max. Höhe','range',600,250,1500],
-    ['radius','Eckenrundung','range',24,0,50], ['font','Schriftgröße','range',15,10,40], ['rowGap','Zeilenabstand','range',8,0,40],
+    ['footLeft','Text links','text','{erledigt} of {gesamt}'], ['footRight','Text rechts','text','{prozent}%']],
+  'Größe und Abstand': [['width','Breite','range',362,250,900], ['maxH','Max. Höhe','range',600,250,1500],
+    ['radius','Eckenrundung Liste','range',24,0,50],
     ['padMode','Abstand zum Rand','select','sides', padModes],
-    ['padTop','Oben','range',42,0,100], ['padBottom','Unten','range',34,0,100], ['padLeft','Links','range',42,0,100], ['padRight','Rechts','range',42,0,100]],
-  'Schriftart': [['listFont','Liste','select','same',fontOrSame], ['listFontCustom','Name der Schrift','text',''],
-    ['titleFont','Titel','select','same',fontOrSame], ['titleFontCustom','Name der Schrift','text','']],
-  'Texte und Scrollen': [['numbers','Nummern','select','after', chat ? [['after','Hinter dem Namen'], ['before','Vor dem Namen'], ['off','Aus']] : [['after','An'], ['off','Aus']]],
-    ...(chat ? [['layout','Anordnung','select','compact', [['compact','Kompakt'], ['columns','Geordnet']]], ['maxName','Max. Zeichen Name','range',14,3,40]] : []), ['maxTask','Max. Zeichen Aufgabe','range',40,5,200],
-    ['scrollMode','Lange Listen','select','loop', [['loop','Durchscrollen'], ['pause','Am Ende pausieren']]], ['speed','Scrolltempo','range',25,5,100], ['scrollPause','Pause','range',3,1,30], ['grow','Wachstumsdauer','range',1200,0,4000]]
+    ['padTop','Oben','range',42,0,100], ['padBottom','Unten','range',34,0,100], ['padLeft','Links','range',42,0,100], ['padRight','Rechts','range',42,0,100]]
 });
+// Schriften beider Listen, sie stehen gesammelt unter „Schrift“
+const listFonts = [['titleFont','Schrift Titel','select','same',fontOrSame], ['titleFontCustom','Name der Schrift','text',''], ['titleSize','Größe Titel','range',15,8,80],
+  ['listFont','Schrift Aufgaben','select','same',fontOrSame], ['listFontCustom','Name der Schrift','text',''], ['font','Größe Aufgaben','range',15,10,40],
+  ['barFont','Schrift Ladebalken','select','same',fontOrSame], ['barFontCustom','Name der Schrift','text',''], ['footSize','Größe Ladebalken','range',12,8,30]];
 const lists = {s_:'Streamer-Liste', c_:'Chat-Liste'};
 const sortField = ['sort','Sortierung','select','time', [['time','Nach Zeitpunkt'], ['person','Nach Person'], ['name','Alphabetisch']]];
 // Gemeinsame Einstellungen
 const groups = {
-  'Farben': [['bg','Hintergrund','color','#ffb272'], ['title','Titel','color','#8c252a'], ['text','Aufgaben','color','#8c252a'],
-    ['nameColor','Namen','color','#000000'], ['number','Nummern','color','#d06e4a'], ['bar','Ladebalken','color','#d06e4a'],
-    ['track','Ladebalken-Hintergrund','color','#8c252a'], ['stripe','Ladebalken-Streifen','color','#dd977d'],
-    ['scrollBar','Scrollbalken','color','#d06e4a'], ['scrollTrack','Scrollbalken-Hintergrund','color','#e28f60'], ['count','Zähler','color','#d06e4a'], ['percent','Prozent','color','#8c252a'],
-    ['shadow','Schatten der Schrift','color','#000000'], ['iconShadow','Schatten am Titel','color','#000000'], ['bgA','Deckkraft','range',100,0,100]],
-  'Schrift': [['fontFamily','Allgemein','select','Nunito',fontList], ['fontCustom','Name der Schrift','text',''],
-    ['shadowA','Schatten','range',35,0,100], ['shadowSize','Schattengröße','range',2,1,8]],
+  'Schrift': {
+    'Allgemein': [['fontFamily','Allgemein','select','Nunito',fontList], ['fontCustom','Name der Schrift','text','']],
+    'Streamer-Liste': {prefix:'s_', list:listFonts},
+    'Chat-Liste': {prefix:'c_', list:listFonts},
+    'Timer': [['timerFont','Größe der Zeit','range',44,20,80]],
+    'Schatten der Schrift': [['shadowA','Schatten','range',35,0,100], ['shadowSize','Schattengröße','range',2,1,8]]
+  },
+  'Farben': {
+    'Hintergrund': [['bg','Hintergrund','color','#ffb272'], ['bgA','Deckkraft','range',100,0,100]],
+    'Texte': [['title','Titel','color','#8c252a'], ['text','Aufgaben','color','#8c252a'], ['nameColor','Namen','color','#000000'], ['number','Nummern','color','#d06e4a']],
+    'Ladebalken': [['bar','Ladebalken','color','#d06e4a'], ['track','Ladebalken-Hintergrund','color','#8c252a'], ['stripe','Ladebalken-Streifen','color','#dd977d'],
+      ['count','Text links','color','#d06e4a'], ['percent','Text rechts','color','#8c252a']],
+    'Scrollbalken': [['scrollBar','Scrollbalken','color','#d06e4a'], ['scrollTrack','Scrollbalken-Hintergrund','color','#e28f60']],
+    'Schatten': [['shadow','Schatten der Schrift','color','#000000'], ['iconShadow','Schatten am Titel','color','#000000']]
+  },
   'Timer': {
     'Phasen': [['work','Arbeitsphase','time',1800], ['short','Pause','time',300],
       ['longOn','Lange Pausen','checkbox',false], ['long','Lange Pause','time',900], ['longAfter','Arbeitsphasen bis zur langen Pause','range',5,1,10]],
     'Signalton': [['timerVol','Lautstärke','range',50,0,100], ['twoSounds','Zwei Signaltöne','checkbox',false]],
-    'Zeit und Symbole': [['timerFont','Schriftgröße','range',44,20,80], ['tAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
+    'Anzeige und Symbole': [['tAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
       ['tBtnPos','Knöpfe stehen','select','apart', [['apart','Am anderen Rand'], ['right','Rechts neben der Zeit'], ['left','Links neben der Zeit'], ['above','Über der Zeit'], ['below','Unter der Zeit']]],
       ['tGap','Abstand zur Zeit','range',20,0,100],
       ['btnMode','Symbole','select','default', [['default','Standard'], ['image','Eigene Bilder']]], ['btnSize','Knopfgröße','range',38,16,100]],
     'Punkte': [['showDots','Punkte anzeigen','checkbox',true], ['dotShape','Form','select','round', [['round','Rund'], ['square','Eckig'], ['diamond','Raute'], ['heart','Herz'], ['star','Stern'], ['line','Striche']]], ['dotSize','Größe','range',7,3,30]],
-    'Größe': [['tWidth','Breite','range',362,250,1200], ['tHeight','Höhe','range',0,0,500], ['tRadius','Eckenrundung','range',24,0,50],
+    'Größe und Abstand': [['tWidth','Breite','range',362,250,1200], ['tHeight','Höhe','range',0,0,500], ['tRadius','Eckenrundung','range',24,0,50],
       ['tPadMode','Abstand zum Rand','select','sides',padModes],
       ['tPadTop','Oben','range',34,0,100], ['tPadBottom','Unten','range',32,0,100], ['tPadLeft','Links','range',42,0,100], ['tPadRight','Rechts','range',42,0,100]]
   }
@@ -376,8 +386,11 @@ function addFields(section, list, prefix = ''){
 }
 for (const [prefix, name] of Object.entries(lists)){
   const section = makeSection(name), other = prefix === 's_' ? 'c_' : 's_';
-  if (prefix === 'c_') addFields(section, [sortField]);
-  for (const [title, list] of Object.entries(listGroups(prefix === 'c_'))) addFields(makeSection(title, section, name + '/' + title), list, prefix);
+  for (const [title, list] of Object.entries(listGroups(prefix === 'c_'))){
+    const sub = makeSection(title, section, name + '/' + title);
+    if (prefix === 'c_' && title === 'Aufgaben') addFields(sub, [sortField]); // gilt nur für die Chat-Liste
+    addFields(sub, list, prefix);
+  }
   // Alles bis auf den Titeltext von der anderen Liste übernehmen
   const copy = document.createElement('button'); copy.className = 'second small'; copy.textContent = 'Aussehen der ' + lists[other] + ' übernehmen';
   copy.onclick = () => {
@@ -392,7 +405,8 @@ for (const [prefix, name] of Object.entries(lists)){
 for (const [title, content] of Object.entries(groups)){
   const section = makeSection(title);
   if (Array.isArray(content)) addFields(section, content);
-  else for (const [name, list] of Object.entries(content)) addFields(makeSection(name, section, title + '/' + name), list);
+  else for (const [name, list] of Object.entries(content))
+    addFields(makeSection(name, section, title + '/' + name), list.list || list, list.prefix);
 }
 
 // Namensfarben der Zuschauer (data\farben.ini) löschen, ganz unten in „Farben“
@@ -422,7 +436,8 @@ function colorsDone(result){
 {
   const hint = document.createElement('p'); hint.className = 'hint';
   hint.textContent = 'Alle Zuschauer haben die Farbe „Namen“, bis sie sich über die Belohnung eine eigene wünschen. Der Knopf löscht alle eigenen Farben wieder.';
-  [...fields.children].find(s => s.firstChild.textContent === 'Farben').append(colorButton, hint);
+  [...[...fields.children].find(s => s.firstChild.textContent === 'Farben').querySelectorAll('details')]
+    .find(s => s.firstChild.textContent === 'Texte').append(colorButton, hint);
 }
 
 // Kategorie „Befehle“: [Schlüssel, Beschriftung, wer darf ohne Einstellung] - gespeichert in data\befehle.ini
@@ -707,15 +722,26 @@ function update(){
     titleImages[p].box.hidden = icon !== 'image';
     // Ladebalken
     const texts = [value('footLeft'), value('footRight')].some(s => s.trim());
-    only(p + 'footSize', texts); row(p + 'barText', texts);
+    only(p + 'footSize', texts); row(p + 'barText', texts); only(p + 'barFont', texts);
     row(p + 'barAlign', Number(value('barW')) < 100); // bei voller Länge gibt es nichts auszurichten
     row(p + 'scrollPause', value('scrollMode') === 'pause');
     fontName(p + 'listFont', p + 'listFontCustom');
     fontName(p + 'titleFont', p + 'titleFontCustom');
+    fontName(p + 'barFont', p + 'barFontCustom');
+    if (!texts) only(p + 'barFontCustom', false);
     if (!title) only(p + 'titleFontCustom', false);
     used.stripes ||= value('barShape') === 'stripes';
     used.scrollbar ||= value('scrollMode') === 'pause';
     used.iconShadow ||= shadow;
+  }
+  // Nach Person oder Name sortiert kann der Name als Überschrift stehen: dann entfallen Anordnung und Platz der Nummern
+  const byName = inputs.sort.value !== 'time', group = byName && inputs.c_nameMode.value === 'heading', numbers = inputs.c_numbers;
+  only('c_nameMode', byName);
+  only('c_layout', !group);
+  for (const [value, text] of [['after','Hinter dem Namen'], ['before','Vor dem Namen']]){
+    const option = numbers.querySelector(`option[value=${value}]`);
+    option.textContent = group ? 'An' : text;
+    option.hidden = group && value !== (numbers.value === 'before' ? 'before' : 'after');
   }
   // Farben nur für das, was auch zu sehen ist
   row('stripe', used.stripes);

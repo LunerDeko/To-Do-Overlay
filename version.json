@@ -1,6 +1,15 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "verlauf": [
+    {
+      "version": "1.5.3",
+      "neu": [
+        "Titel, Aufgaben und Ladebalken haben je Liste eine eigene Schriftart und Größe, alles gesammelt unter „Schrift“",
+        "Nach Person oder alphabetisch sortiert: Unter „Namen“ wählst du „Als Überschrift“ (Name einmal, darunter die nummerierten Aufgaben) oder „In jeder Zeile“",
+        "Einstellungen neu sortiert: Die Listen sind in „Titel“, „Aufgaben“, „Lange Listen“, „Ladebalken“ und „Größe und Abstand“ geteilt, die Farben in Gruppen. Deine gespeicherten Werte bleiben erhalten"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.5.2",
       "neu": [
