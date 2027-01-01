@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.3">
+<meta name="todo-version" content="1.5.4">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -68,7 +68,7 @@
          justify-content:space-between;gap:var(--tGap,20px);min-height:var(--tHeight,0);background:color-mix(in srgb,var(--bg) var(--bgA),transparent)}
   .timer + #wrap{padding-top:9px}
   .clock{flex:none}
-  .time{color:var(--number);font-weight:700;line-height:1;white-space:nowrap}
+  .time{font-family:var(--timerFamily,var(--family,Nunito)),Nunito,"Segoe UI",sans-serif;color:var(--number);font-weight:700;line-height:1;white-space:nowrap}
   .time span{display:inline-block;width:var(--digit,.6em);text-align:center} /* feste Breite, damit nichts wackelt */
   .time .sep{width:var(--sep,.28em)}
   .dots{display:flex;justify-content:space-between;margin-top:12px;padding:0 2px;width:0;min-width:100%} /* so breit wie die Zeit, ohne sie breiter zu machen */
@@ -626,6 +626,7 @@ function loadFont(name){
 function applyFonts(){
   const root = document.documentElement;
   setFont('alle', style.fontFamily, style.fontCustom, root, '--family');
+  if (timerEl) setFont('timer', style.timerFamily, style.timerFamilyCustom, timerEl, '--timerFamily');
   for (const b of boxes){
     setFont(b.p + 'liste', own(b, 'listFont'), own(b, 'listFontCustom'), b.el, '--family');
     setFont(b.p + 'titel', own(b, 'titleFont'), own(b, 'titleFontCustom'), b.el, '--titleFamily');

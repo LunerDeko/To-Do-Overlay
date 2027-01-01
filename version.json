@@ -1,6 +1,16 @@
 {
-  "version": "1.5.3",
+  "version": "1.5.4",
   "verlauf": [
+    {
+      "version": "1.5.4",
+      "neu": [
+        "Timer: eigene Schriftart für die Zeit unter „Schrift“ → „Timer“",
+        "Einstellungen lassen sich als Datei exportieren und wieder importieren",
+        "Vor einem Update fragt der Editor nach, wenn du etwas noch nicht gespeichert hast (ab dem nächsten Update)",
+        "Fehler behoben: Kategorien ohne sichtbare Optionen, z. B. „Scrollbalken“, werden ausgeblendet"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.5.3",
       "neu": [

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.3">
+<meta name="todo-version" content="1.5.4">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -75,6 +75,10 @@
   button.info[aria-expanded=true]{background:var(--accent); color:#1e1d29}
   #news{width:min(420px, 90vw); max-height:80vh; padding:18px 20px; background:#262533; color:#eee; border:1px solid var(--accent); border-radius:14px; box-shadow:0 12px 40px #000a}
   #news::backdrop{background:#000a}
+  #ask{width:min(380px, 90vw); padding:18px 20px; background:#262533; color:#eee; border:1px solid var(--accent); border-radius:14px; box-shadow:0 12px 40px #000a}
+  #ask::backdrop{background:#000a}
+  #ask h2{margin:0 0 10px; font-size:17px; color:var(--accent)}
+  #ask p{margin:0 0 6px; font-size:13px; line-height:1.5}
   #news h2{margin:0 0 10px; font-size:17px; color:var(--accent)}
   #news h3{margin:12px 0 0; font-size:13px}
   #news ul{margin:6px 0; padding-left:18px; font-size:13px; line-height:1.5}
@@ -132,6 +136,9 @@
   <button id="save">Speichern</button>
   <button id="setdefault" class="second">Als Standard setzen</button>
   <button id="reset" class="second">Standard wiederherstellen</button>
+  <button id="export" class="second">Einstellungen exportieren</button>
+  <button id="import" class="second">Einstellungen importieren</button>
+  <input id="importfile" type="file" accept=".json" hidden>
   <div id="status"></div>
   <div id="update">
     <div id="updateinfo"></div>
@@ -140,6 +147,13 @@
   </div>
 </aside>
 <div id="stage"><iframe id="preview" src="todo-overlay.html?preview=1"></iframe><div id="viewbar"><span id="zoominfo" hidden></span><label><input type="checkbox" id="stacked"> Listen untereinander</label></div></div>
+<dialog id="ask" aria-labelledby="asktitle">
+  <h2 id="asktitle">Nicht gespeicherte Änderungen</h2>
+  <p>Du hast Einstellungen geändert und noch nicht gespeichert. Beim Update lädt der Editor neu, sie gingen dabei verloren.</p>
+  <button id="asksave">Speichern und updaten</button>
+  <button id="askskip" class="second">Ohne Speichern updaten</button>
+  <button id="askcancel" class="second">Abbrechen</button>
+</dialog>
 <dialog id="news" aria-labelledby="newstitle">
   <h2 id="newstitle">Was ist neu?</h2>
   <div id="newstext"></div>
@@ -205,7 +219,7 @@ const groups = {
     'Allgemein': [['fontFamily','Allgemein','select','Nunito',fontList], ['fontCustom','Name der Schrift','text','']],
     'Streamer-Liste': {prefix:'s_', list:listFonts},
     'Chat-Liste': {prefix:'c_', list:listFonts},
-    'Timer': [['timerFont','Größe der Zeit','range',44,20,80]],
+    'Timer': [['timerFamily','Schrift der Zeit','select','same',fontOrSame], ['timerFamilyCustom','Name der Schrift','text',''], ['timerFont','Größe der Zeit','range',44,20,80]],
     'Schatten der Schrift': [['shadowA','Schatten','range',35,0,100], ['shadowSize','Schattengröße','range',2,1,8]]
   },
   'Farben': {
@@ -707,6 +721,7 @@ function update(){
   const only = (key, visible) => inputs[key].closest('label').hidden = !visible;
   const fontName = (key, custom) => inputs[custom].closest('label').hidden = inputs[key].value !== 'custom';
   fontName('fontFamily', 'fontCustom');
+  fontName('timerFamily', 'timerFamilyCustom');
   for (const key of ['dotShape','dotSize']) row(key, inputs.showDots.checked);
   row('longAfter', inputs.longOn.checked); // die Dauer bleibt, sie gilt auch für die von Hand gewählte lange Pause
   only('shadowSize', Number(inputs.shadowA.value) > 0);
@@ -755,8 +770,17 @@ function update(){
   const c = current();
   for (const p of Object.keys(lists)) // Quelle in OBS: Liste plus Platz am Rand
     inputs[p + 'maxH'].hint.textContent = `Browserquelle in OBS: mindestens ${c[p + 'width'] + 20} × ${c[p + 'maxH'] + 20}. Ist sie schmaler, wird die Liste zusammengedrückt.`;
+  hideEmptySections();
   fitPreview(c);
   frame.contentWindow.postMessage({style: pick(c, false), demoTimer: pick(c, true)}, '*');
+}
+// Eine Kategorie, in der gerade alles ausgeblendet ist, verschwindet ganz
+function hideEmptySections(){
+  for (const section of [...fields.querySelectorAll('details')].reverse()) // erst die inneren
+    section.hidden = ![...section.querySelectorAll('label, fieldset, button, .controls')].some(el => {
+      for (; el !== section; el = el.parentElement) if (el.hidden) return false;
+      return true;
+    });
 }
 // Einstellungen von früher ergänzen, damit alles aussieht wie vorher
 function upgrade(s){
@@ -860,9 +884,12 @@ function sendTimer(command, values){
 }
 function receiveTimer(t){
   // Nur übernehmen, was sich geändert hat (z. B. per !timer), sonst gingen ungespeicherte Änderungen verloren
-  fill(Object.fromEntries(timerKeys.filter(k => !timerState || timerState[k] !== t[k]).map(k => [k, t[k]])));
+  const times = timerKeys.filter(k => !timerState || timerState[k] !== t[k]);
+  fill(Object.fromEntries(times.map(k => [k, t[k]])));
   const known = timerState?.befehle || {};
-  fillCommands(Object.fromEntries(Object.entries(t.befehle || {}).filter(([k, v]) => known[k] !== v)));
+  const rights = Object.entries(t.befehle || {}).filter(([k, v]) => known[k] !== v);
+  fillCommands(Object.fromEntries(rights));
+  markSaved([...times, ...(timerState ? rights.map(([k]) => k) : Object.keys(currentCommands()))]);
   const arrived = uploadTimeout && uploads.find(s => t[s.path] && t[s.path] !== timerState?.[s.path]);
   if (arrived){
     clearTimeout(uploadTimeout); uploadTimeout = 0;
@@ -881,6 +908,12 @@ function receiveTimer(t){
 }
 
 let ws, pending = '', loaded = false, standard = null; // standard = selbst festgelegte Werte
+// Zuletzt gespeicherter Stand, um vor einem Update an Vergessenes zu erinnern
+const state = () => ({...current(), ...currentCommands(), standard: JSON.stringify(standard)});
+const saved = {};
+const markSaved = (keys, from = state()) => { for (const key of keys) saved[key] = from[key]; };
+const unsaved = () => { const now = state(); return Object.keys(saved).some(key => saved[key] !== now[key]); };
+let sending = null, afterSave = null; // sending = was gerade gespeichert wird
 function connect(){
   ws = new WebSocket(`ws://127.0.0.1:${port}/`);
   ws.onopen = () => {
@@ -902,11 +935,16 @@ function connect(){
     }
     if (msg.event?.type === 'Custom' && msg.data?.event === 'todo-timer') receiveTimer(msg.data);
     if (msg.event?.type === 'Custom' && msg.data?.event === 'todo-style'){
-      if (pending){ status.textContent = pending; pending = ''; }
+      if (pending){
+        status.textContent = pending; pending = '';
+        markSaved(Object.keys(sending), sending);
+        afterSave?.(); afterSave = null;
+      }
       else if (!loaded){ // nur beim ersten Mal, sonst gingen ungespeicherte Änderungen verloren
         loaded = true;
         standard = msg.data.style.standard || null;
         fill(upgrade(pick(msg.data.style, false)));
+        markSaved([...Object.keys(pick(current(), false)), 'standard']);
       }
     }
   };
@@ -915,6 +953,7 @@ function connect(){
 function save(message){
   if (ws.readyState !== WebSocket.OPEN) return;
   pending = message; status.textContent = 'Speichere …';
+  sending = state();
   ws.send(JSON.stringify({request:'DoAction', id:'save', action:{name:'Todo Stil speichern'}, args:{overlayStyle: JSON.stringify({...pick(current(), false), standard})}}));
   sendTimer('einstellen', {...pick(current(), true), befehle: currentCommands()});
 }
@@ -925,6 +964,43 @@ document.getElementById('setdefault').onclick = () => {
   save('Als Standard gespeichert.');
 };
 document.getElementById('reset').onclick = () => { fill({...defaults, ...upgrade(standard || {})}); status.textContent = 'Zum Übernehmen noch speichern.'; };
+
+// ===== Einstellungen als Datei sichern und wieder laden =====
+// Enthalten: Aussehen, Timer-Zeiten, Befehlsrechte und der eigene Standard. Hochgeladene Bilder und Töne liegen als Dateien bei Streamer.bot
+document.getElementById('export').onclick = () => {
+  const data = {typ:'todo-overlay-einstellungen', version, stil:pick(current(), false), timer:pick(current(), true), befehle:currentCommands(), standard};
+  const link = document.createElement('a'), day = new Date().toLocaleDateString('sv'); // 2027-01-01
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}));
+  link.download = 'todo-einstellungen-' + day + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  status.textContent = 'Exportiert als ' + link.download + '. Du findest die Datei bei deinen Downloads.';
+};
+// Nur bekannte Einstellungen mit passendem Wert übernehmen, falls die Datei von Hand geändert wurde
+function valid(values){
+  return Object.fromEntries(Object.entries(values || {}).filter(([key, v]) => {
+    const i = inputs[key];
+    if (!i || typeof v !== typeof defaults[key]) return false;
+    if (i.tagName === 'SELECT') return [...i.options].some(o => o.value === v);
+    return i.type !== 'color' || /^#[0-9a-f]{6}$/i.test(v);
+  }));
+}
+const importFile = document.getElementById('importfile');
+document.getElementById('import').onclick = () => importFile.click();
+importFile.onchange = async () => {
+  const file = importFile.files[0];
+  importFile.value = ''; // dieselbe Datei darf noch einmal gewählt werden
+  if (!file) return;
+  let data = null;
+  try { data = JSON.parse(await file.text()); } catch {}
+  if (data?.typ !== 'todo-overlay-einstellungen' || !data.stil)
+    return status.textContent = 'Das ist keine Einstellungs-Datei vom To-Do Overlay.';
+  // Was in der Datei fehlt (ältere Version), bekommt den Grundwert
+  fill({...pick(defaults, false), ...valid(upgrade(data.stil)), ...valid(data.timer)});
+  fillCommands(Object.fromEntries(Object.entries(data.befehle || {}).filter(([, v]) => typeof v === 'string')));
+  if (data.standard) standard = data.standard;
+  status.textContent = 'Importiert. Zum Übernehmen noch speichern.';
+};
 
 // ===== Updates von GitHub =====
 // Der Editor vergleicht nur die Version. Heruntergeladen und ersetzt wird von der Action „Todo Update“
@@ -960,7 +1036,7 @@ async function checkUpdate(){
   const scripts = neededScripts = [...new Set(steps.flatMap(s => s.scripts || []))];
   updateInfo.replaceChildren(line('Version ' + info.version + ' ist da', 'new'), line('Du hast Version ' + version + '.'), news);
   if (scripts.length) updateInfo.append(line('Danach in Streamer.bot ersetzen: ' + scripts.join(', '), 'warn'));
-  updateInfo.append(line('Speichere vorher deine Änderungen, der Editor lädt danach neu.'));
+  updateInfo.append(line('Der Editor lädt danach neu. Hast du noch etwas nicht gespeichert, fragt er vorher nach.'));
   updateButton.textContent = 'Update installieren';
   updateButton.onclick = installUpdate;
 }
@@ -1021,8 +1097,12 @@ async function copyScript(file, button){
 }
 
 function installUpdate(){
+  installUpdateAfter(unsaved);
+}
+function installUpdateAfter(needsQuestion){
   if (location.protocol !== 'file:') return updateFailed('Öffne den Editor dafür als Datei von deinem PC.');
   if (ws.readyState !== WebSocket.OPEN) return updateFailed('Keine Verbindung zu Streamer.bot.');
+  if (needsQuestion()) return document.getElementById('ask').showModal();
   // file:///C:/Stream/todo-editor.html -> C:\Stream
   const folder = decodeURIComponent(location.pathname).replace(/^\/(?=[a-z]:)/i, '').replace(/\/[^/]*$/, '').replace(/\//g, '\\');
   store('todo-news-version', version);
@@ -1030,6 +1110,17 @@ function installUpdate(){
   updateTimeout = setTimeout(() => updateFailed('Streamer.bot hat nicht geantwortet. Ist „Todo Update“ kompiliert?'), 60000);
   ws.send(JSON.stringify({request:'DoAction', id:'update', action:{name:'Todo Update'}, args:{updateOrdner: folder}}));
 }
+const askDialog = document.getElementById('ask');
+document.getElementById('askcancel').onclick = () => askDialog.close();
+document.getElementById('askskip').onclick = () => { askDialog.close(); installUpdateAfter(() => false); };
+document.getElementById('asksave').onclick = () => {
+  askDialog.close();
+  if (ws.readyState !== WebSocket.OPEN) return updateFailed('Keine Verbindung zu Streamer.bot.');
+  updateButton.disabled = true; updateButton.textContent = 'Speichert …';
+  const failed = setTimeout(() => { afterSave = null; updateFailed('Das Speichern hat nicht geklappt.'); }, 5000);
+  afterSave = () => { clearTimeout(failed); installUpdateAfter(() => false); };
+  save('Gespeichert.');
+};
 function updateFailed(text){
   clearTimeout(updateTimeout);
   updateButton.disabled = false; updateButton.textContent = 'Noch einmal versuchen';
