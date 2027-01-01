@@ -1,6 +1,13 @@
 {
-  "version": "1.5.6",
+  "version": "1.5.7",
   "verlauf": [
+    {
+      "version": "1.5.7",
+      "neu": [
+        "Editor: Kategorien bleiben wieder offen, bis du sie selbst zuklappst"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.5.6",
       "neu": [
