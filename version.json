@@ -1,6 +1,16 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "verlauf": [
+    {
+      "version": "1.5.5",
+      "neu": [
+        "Ton auch bei !timerplay und bei Start im Editor, abschaltbar unter „Timer“ → „Signalton“",
+        "!timerpause hat einen eigenen Ton, den du dort durch eine eigene Datei ersetzen kannst"
+      ],
+      "scripts": [
+        "TodoTimer.cs"
+      ]
+    },
     {
       "version": "1.5.4",
       "neu": [

@@ -40,6 +40,7 @@ public class CPHInline
     // Eigener Signalton ("" = Standardton)
     private string tonPfad, tonName;   // Ton 1: jede Phase, bei zwei Tönen nur das Ende der Arbeitsphase
     private string tonPfad2, tonName2; // Ton 2: Ende der Pause
+    private string tonPfad3, tonName3; // Ton 3: Anhalten (!timerpause)
 
     // Eigenes Bild am Titel der Listen ("" = keins)
     private string bildPfad, bildName;
@@ -185,6 +186,11 @@ public class CPHInline
             case "tonloeschen2":
                 TonDateienLoeschen("timer-ton2-");
                 tonPfad2 = tonName2 = "";
+                return "Der Standardton ist wieder aktiv.";
+
+            case "tonloeschen3":
+                TonDateienLoeschen("timer-ton3-");
+                tonPfad3 = tonName3 = "";
                 return "Der Standardton ist wieder aktiv.";
 
             case "langepause":
@@ -357,6 +363,8 @@ public class CPHInline
         tonName = daten["soundName"] != null ? (string)daten["soundName"] : "";
         tonPfad2 = daten["sound2"] != null ? (string)daten["sound2"] : "";
         tonName2 = daten["soundName2"] != null ? (string)daten["soundName2"] : "";
+        tonPfad3 = daten["sound3"] != null ? (string)daten["sound3"] : "";
+        tonName3 = daten["soundName3"] != null ? (string)daten["soundName3"] : "";
         bildPfad = daten["image"] != null ? (string)daten["image"] : "";
         bildName = daten["imageName"] != null ? (string)daten["imageName"] : "";
         chatBild = daten["imageChat"] != null ? (string)daten["imageChat"] : "";
@@ -402,6 +410,8 @@ public class CPHInline
             ["soundName"] = tonName,
             ["sound2"] = tonPfad2,
             ["soundName2"] = tonName2,
+            ["sound3"] = tonPfad3,
+            ["soundName3"] = tonName3,
             ["image"] = bildPfad,
             ["imageName"] = bildName,
             ["imageChat"] = chatBild,
@@ -455,7 +465,7 @@ public class CPHInline
     {
         bool istBild = ziel != "ton";
         CPH.TryGetArg("tonId", out string id);
-        CPH.TryGetArg("tonPlatz", out string platz); // "2" = Ende der Pause
+        CPH.TryGetArg("tonPlatz", out string platz); // "2" = Ende der Pause, "3" = Anhalten
         CPH.TryGetArg("tonName", out string name);
         CPH.TryGetArg("tonDaten", out string daten);
         CPH.TryGetArg("tonNummer", out string nummerText);
@@ -485,7 +495,7 @@ public class CPHInline
         foreach (string art in erlaubt)
             if (name.EndsWith(art, StringComparison.OrdinalIgnoreCase)) endung = art;
 
-        string praefix = platz == "2" ? "timer-ton2-" : "timer-ton-";
+        string praefix = platz == "3" ? "timer-ton3-" : platz == "2" ? "timer-ton2-" : "timer-ton-";
         if (ziel == "bild") praefix = "titelbild-";
         if (ziel == "bildchat") praefix = "titelbildchat-";
         if (ziel == "bildarbeit") praefix = "timerbild-arbeit-";
@@ -515,6 +525,11 @@ public class CPHInline
         {
             bildPfad = datei;
             bildName = name;
+        }
+        else if (platz == "3")
+        {
+            tonPfad3 = datei;
+            tonName3 = name;
         }
         else if (platz == "2")
         {

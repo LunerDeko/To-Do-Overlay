@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.4">
+<meta name="todo-version" content="1.5.5">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -233,7 +233,7 @@ const groups = {
   'Timer': {
     'Phasen': [['work','Arbeitsphase','time',1800], ['short','Pause','time',300],
       ['longOn','Lange Pausen','checkbox',false], ['long','Lange Pause','time',900], ['longAfter','Arbeitsphasen bis zur langen Pause','range',5,1,10]],
-    'Signalton': [['timerVol','Lautstärke','range',50,0,100], ['twoSounds','Zwei Signaltöne','checkbox',false]],
+    'Signalton': [['timerVol','Lautstärke','range',50,0,100], ['toggleSound','Ton bei Start und Anhalten','checkbox',true], ['twoSounds','Zwei Signaltöne','checkbox',false]],
     'Anzeige und Symbole': [['tAlign','Ausrichtung','select','left', [['left','Links'], ['center','Zentriert'], ['right','Rechts']]],
       ['tBtnPos','Knöpfe stehen','select','apart', [['apart','Am anderen Rand'], ['right','Rechts neben der Zeit'], ['left','Links neben der Zeit'], ['above','Über der Zeit'], ['below','Unter der Zeit']]],
       ['tGap','Abstand zur Zeit','range',20,0,100],
@@ -265,7 +265,8 @@ const inputs = {}, defaults = {};
 // Signaltöne: je Platz Dateiauswahl, Test und Anzeige, welcher Ton aktiv ist
 const sounds = [
   {slot:1, path:'sound', nameKey:'soundName', remove:'tonloeschen'},
-  {slot:2, path:'sound2', nameKey:'soundName2', remove:'tonloeschen2'}
+  {slot:2, path:'sound2', nameKey:'soundName2', remove:'tonloeschen2'},
+  {slot:3, path:'sound3', nameKey:'soundName3', remove:'tonloeschen3'}
 ];
 // Bilder: eins am Titel, zwei statt der Symbole im Timer
 function imageUpload(command, path, label, heading){
@@ -302,7 +303,7 @@ for (const s of sounds){
   s.reset.onclick = () => sendTimer(s.remove);
   info.append(s.name, ' ', s.reset);
   const row = document.createElement('div'); row.className = 'controls';
-  for (const [text, action] of [['Eigenen Ton hochladen', () => s.file.click()], ['Ton testen', () => signal(Number(inputs.timerVol.value), s.slot === 2)]]){
+  for (const [text, action] of [['Eigenen Ton hochladen', () => s.file.click()], ['Ton testen', () => signal(Number(inputs.timerVol.value), s.slot === 2, s.slot === 3)]]){
     const b = document.createElement('button'); b.className = 'second'; b.textContent = text; b.onclick = action;
     row.append(b);
   }
@@ -764,8 +765,11 @@ function update(){
   only('shadow', Number(inputs.shadowA.value) > 0);
   only('iconShadow', used.iconShadow);
   const two = inputs.twoSounds.checked;
-  sounds[0].title.textContent = two ? 'Ende der Arbeitsphase' : 'Ende jeder Phase';
-  sounds[1].title.textContent = 'Ende der Pause';
+  const toggle = inputs.toggleSound.checked;
+  sounds[0].title.textContent = (two ? 'Ende der Arbeitsphase' : 'Ende jeder Phase') + (toggle && !two ? ' und !timerplay' : '');
+  sounds[1].title.textContent = 'Ende der Pause' + (toggle ? ' und !timerplay' : '');
+  sounds[2].title.textContent = 'Anhalten (!timerpause)';
+  sounds[2].box.hidden = !toggle;
   sounds[1].box.hidden = !two;
   const c = current();
   for (const p of Object.keys(lists)) // Quelle in OBS: Liste plus Platz am Rand
@@ -821,21 +825,21 @@ frame.onload = () => { sendStacked(); update(); if (timerState) frame.contentWin
 
 // Signalton: eigene Datei oder drei kurze Glockentöne (dieselben Funktionen stehen im Overlay)
 let player = null;
-function signal(volume, breakEnd){ // breakEnd = eigener Ton für das Ende der Pause
+function signal(volume, breakEnd, stopped){ // breakEnd = eigener Ton für das Ende der Pause, stopped = angehalten
   if (!(volume > 0)) return;
   player?.pause();
-  const path = timerState?.[breakEnd ? 'sound2' : 'sound'];
-  if (!path) return chime(volume, breakEnd);
+  const path = timerState?.[stopped ? 'sound3' : breakEnd ? 'sound2' : 'sound'];
+  if (!path) return chime(volume, breakEnd, stopped);
   // C:\data\ton.mp3 -> file:///C:/data/ton.mp3
   player = new Audio('file:///' + path.split(/[\\/]/).filter(Boolean).map((p, i) => i ? encodeURIComponent(p) : p).join('/'));
   player.volume = volume / 100;
-  player.play().catch(e => { if (e.name !== 'AbortError') chime(volume, breakEnd); }); // Datei fehlt oder ist kaputt
+  player.play().catch(e => { if (e.name !== 'AbortError') chime(volume, breakEnd, stopped); }); // Datei fehlt oder ist kaputt
 }
 let audio;
-function chime(volume, breakEnd){
+function chime(volume, breakEnd, stopped){
   audio ??= new AudioContext();
   audio.resume();
-  (breakEnd ? [1047, 784, 659] : [659, 784, 1047]).forEach((f, i) => {
+  (stopped ? [784, 523] : breakEnd ? [1047, 784, 659] : [659, 784, 1047]).forEach((f, i) => {
     const start = audio.currentTime + .05 + i * .22, tone = audio.createOscillator(), gain = audio.createGain();
     tone.frequency.value = f;
     gain.gain.setValueAtTime(0, start);

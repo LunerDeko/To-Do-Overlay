@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.4">
+<meta name="todo-version" content="1.5.5">
 <title>To-Do Overlay</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
@@ -561,22 +561,37 @@ function fitTimer(){
   fitDots();
 }
 
+// Ton beim Starten und Anhalten (Commands oder Editor). Überspringen und Zurücksetzen bleiben still
+let timerKnown = false; // der erste Stand nach dem Laden läutet nicht
+function toggleSound(before){
+  const first = !timerKnown;
+  timerKnown = true;
+  const started = timer.running && !before.running;
+  if (started) player?.pause(); // ein noch laufender Endton verstummt
+  if (first || !timerEl || style.toggleSound === false) return;
+  const paused = before.running && !timer.running && timer.index === before.index
+    && timer.remaining > 0 && timer.remaining < phaseSeconds(timer, timer.index) * 1000;
+  // Mit zwei Tönen klingt der Start wie das Ende der Pause. Anhalten hat immer seinen eigenen Ton
+  if (started && timer.endsAt > Date.now()) signal(style.timerVol, !!style.twoSounds);
+  else if (paused) signal(style.timerVol, false, true);
+}
+
 // Signalton: eigene Datei oder drei kurze Glockentöne (dieselben Funktionen stehen im Editor)
 let player = null;
-function signal(volume, breakEnd){ // breakEnd = eigener Ton für das Ende der Pause
+function signal(volume, breakEnd, stopped){ // breakEnd = eigener Ton für das Ende der Pause, stopped = angehalten
   if (!(volume > 0)) return;
   player?.pause();
-  const path = breakEnd ? timer.sound2 : timer.sound;
-  if (!path) return chime(volume, breakEnd);
+  const path = stopped ? timer.sound3 : breakEnd ? timer.sound2 : timer.sound;
+  if (!path) return chime(volume, breakEnd, stopped);
   player = new Audio(fileUrl(path));
   player.volume = volume / 100;
-  player.play().catch(e => { if (e.name !== 'AbortError') chime(volume, breakEnd); }); // Datei fehlt oder ist kaputt
+  player.play().catch(e => { if (e.name !== 'AbortError') chime(volume, breakEnd, stopped); }); // Datei fehlt oder ist kaputt
 }
 let audio;
-function chime(volume, breakEnd){
+function chime(volume, breakEnd, stopped){
   audio ??= new AudioContext();
   audio.resume();
-  (breakEnd ? [1047, 784, 659] : [659, 784, 1047]).forEach((f, i) => {
+  (stopped ? [784, 523] : breakEnd ? [1047, 784, 659] : [659, 784, 1047]).forEach((f, i) => {
     const start = audio.currentTime + .05 + i * .22, tone = audio.createOscillator(), gain = audio.createGain();
     tone.frequency.value = f;
     gain.gain.setValueAtTime(0, start);
@@ -678,7 +693,7 @@ function connect(){
     if (msg.data.event === 'todo-data'){ data = msg.data; render(); loadEmotes(data.streamerId); }
     if (msg.data.event === 'todo-update' && msg.data.ok) return location.reload(); // neue Fassung liegt bereit
     if (msg.data.event === 'todo-style') applyStyle(msg.data.style);
-    if (msg.data.event === 'todo-timer'){ setTitleImages(msg.data); setPhaseImages(msg.data); timer = msg.data; if (timer.running) player?.pause(); timerTick(); }
+    if (msg.data.event === 'todo-timer'){ setTitleImages(msg.data); setPhaseImages(msg.data); const before = timer; timer = msg.data; toggleSound(before); timerTick(); }
   };
   ws.onclose = () => setTimeout(connect, 3000);
 }
