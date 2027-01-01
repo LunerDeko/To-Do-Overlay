@@ -1,6 +1,13 @@
 {
-  "version": "1.5.5",
+  "version": "1.5.6",
   "verlauf": [
+    {
+      "version": "1.5.6",
+      "neu": [
+        "Editor: Öffnest du eine Kategorie, klappen die anderen zu"
+      ],
+      "scripts": []
+    },
     {
       "version": "1.5.5",
       "neu": [

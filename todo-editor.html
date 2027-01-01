@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="todo-version" content="1.5.5">
+<meta name="todo-version" content="1.5.6">
 <title>To-Do Overlay Editor</title>
 <style>
   *{box-sizing:border-box}
@@ -62,6 +62,7 @@
   #fields > details[open], #scripts details[open]{padding-bottom:10px}
   #fields details details[open]{padding-bottom:6px}
   #fields{margin-bottom:12px}
+  #fields details{scroll-margin-top:62px} /* unter der Suchleiste */
   #fields details details > summary{padding:10px 0; font-size:13px; color:#eee}
   #fields > details > .small{margin-top:4px}
   #update{margin-top:14px; padding-top:12px; border-top:1px solid var(--line); font-size:12px; color:#a9a6c0}
@@ -318,8 +319,16 @@ function makeSection(title, parent = fields, id = title){
   const head = document.createElement('summary'); head.textContent = title;
   section.append(head); parent.append(section);
   try { section.open = localStorage.getItem('todo-editor-' + id) === '1'; } catch {}
-  section.ontoggle = () => { if (searching) return; try { localStorage.setItem('todo-editor-' + id, section.open ? '1' : '0'); } catch {} };
+  section.ontoggle = () => { if (searching) return; if (section.open) closeOthers(section); try { localStorage.setItem('todo-editor-' + id, section.open ? '1' : '0'); } catch {} };
   return section;
+}
+
+// Es ist immer nur eine Kategorie je Ebene offen. Bei der Suche gilt das nicht
+function closeOthers(section){
+  for (const other of section.parentElement.children) if (other !== section && other.tagName === 'DETAILS')
+    for (const d of [other, ...other.querySelectorAll('details')]) d.open = false; // samt Unterkategorien
+  // Klappt darüber etwas zu, darf die geöffnete Kategorie nicht aus dem Bild rutschen
+  if (section.getBoundingClientRect().top < document.getElementById('searchbar').offsetHeight) section.scrollIntoView();
 }
 
 function addFields(section, list, prefix = ''){
